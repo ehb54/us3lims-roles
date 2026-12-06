@@ -142,7 +142,7 @@
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppn'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppbj'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['maxproc'] = {{ slurm_cores | int }};
-      $cluster_details[{{ lims_local_cluster | to_json }}]['env_script_lines'] = {{ lims_mpi_environment | to_json }};
+      $cluster_details[{{ lims_local_cluster | to_json }}]['env_script_lines'] = {{ (lims_mpi_environment ~ (lims_mpich_launcher if lims_selected_mpi.implementation == 'mpich' else '')) | to_json }};
     validate: '/usr/bin/php -l %s'
   when: >-
     (NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == '')
