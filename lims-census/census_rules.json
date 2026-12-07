@@ -1,0 +1,127 @@
+{
+  "rules_version": "2",
+  "comment": [
+    "Application classes for lims_census.php. Patterns are PCRE, matched case-insensitively against",
+    "text in which '_', '.', '/' and '\\\\' have been turned into spaces. They must not contain the '~' character.",
+    "A dataset can carry several classes. Field groups:",
+    "  sample  = solution description and notes, every analyte description, the raw data label and comment",
+    "  buffer  = buffer description and the descriptions of its buffer components",
+    "  run     = experiment runID, label and comment",
+    "  project = project description, goals, molecules, AUC questions and notes",
+    "Evidence: a class found in sample or buffer text is 'sample-level'. A class found only in run or",
+    "project text is 'run-level', and it is counted only when the dataset has no sample-level class.",
+    "exclude_if drops a class when one of the listed classes is also present on the dataset."
+  ],
+  "mwl_min_wavelengths": 4,
+  "aav_abde": {
+    "comment": "AAV multi-wavelength SV and ABDE measures. aav_analyte_regex is applied to analyte descriptions; gradient_regex to buffer, buffer-component and analyte descriptions. Species-fit runs are the synthetic runs us_mwl_species_fit writes as SSF-<runID> (us_mwl_species_fit.cpp ~L1020).",
+    "aav_analyte_regex": "AAV|adeno|capsid",
+    "gradient_regex": "\\bCsCl\\b|cesium|caesium|\\bCs2SO4\\b|nycodenz|iodixanol|optiprep",
+    "species_fit_run_prefix": "SSF-"
+  },
+  "small_molecule_max_mw": 2000,
+  "dense_buffer_min_density": 1.05,
+  "mixture_patterns": ["\\s\\+\\s", "[A-Za-z]{2,}\\+[A-Za-z]{2,}","\\bmix(ture|ed)?\\b", "\\bcomplex(es|ed)?\\b", "\\bbinding\\b", "\\btitrat", "\\bstoichiom", "\\binteract", "\\b\\d+\\s*:\\s*\\d+\\b"],
+  "classes": [
+    {
+      "id": "aav",
+      "label": "AAV and gene-therapy capsids",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\br?AAV\\s?\\d{0,2}\\b", "adeno[- ]?associated", "\\b(empty|full|partial(ly)?[- ]?filled?)\\s+(capsid|particle)s?\\b", "\\bvg\\s?per\\s?ml\\b", "\\bserotype"]
+    },
+    {
+      "id": "lnp",
+      "label": "Lipid nanoparticles and liposomes (incl. mRNA-LNP)",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bLNPs?\\b", "lipid[- ]?nano", "liposom", "lipoplex", "ionizable lipid", "\\bDSPC\\b", "\\bDOPE\\b", "\\bDOTAP\\b", "\\bDMG[- ]?PEG", "\\bPEG[- ]?lipid", "\\bSM[- ]?102\\b", "\\bALC[- ]?0315\\b", "\\bMC3\\b", "lipid vesicle"]
+    },
+    {
+      "id": "density_matching",
+      "label": "Density matching (D2O or H2-18O buffers)",
+      "fields": ["sample", "buffer", "run", "project"],
+      "patterns": ["\\bD2O\\b", "deuter", "\\bH2[- ]?18[- ]?O\\b","\\bH218O\\b", "\\b18O\\s?water\\b", "heavy water", "density[- ]?match"]
+    },
+    {
+      "id": "density_gradient",
+      "label": "Density gradient and buoyant density (ABDE, CsCl, iodixanol)",
+      "fields": ["sample", "buffer", "run", "project"],
+      "patterns": ["\\bCsCl\\b", "cesium chloride", "caesium", "\\bCs2SO4\\b", "iodixanol", "optiprep", "nycodenz", "\\bABDE\\b", "buoyant", "density gradient", "isopycnic"]
+    },
+    {
+      "id": "mab",
+      "label": "Antibodies (mAb, bispecific, Fc fusion, ADC)",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bmAbs?\\b", "monoclonal", "antibod", "\\bIgG\\s?[1-4]?\\b", "\\bIgM\\b", "\\bIgA\\b", "\\bF\\s?ab'?\\b", "\\bF\\(ab'?\\)2", "\\bFc\\b", "bispecific", "biosimilar", "\\bADCs?\\b", "nanobod", "\\bscFv\\b", "\\bVHH\\b", "\\b[a-z]{2,}(xi|zu|u|o|tu)mab\\b"]
+    },
+    {
+      "id": "silica",
+      "label": "Silica",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["silica", "\\bSiO2\\b", "\\bLudox\\b", "\\bsilicates?\\b"]
+    },
+    {
+      "id": "cellulose",
+      "label": "Cellulose and derivatives",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["cellulos", "carboxymethyl", "\\bHPMC\\b", "\\bCNCs?\\b", "\\bCNFs?\\b", "hemicellulos", "xylan", "lignocellulos"]
+    },
+    {
+      "id": "carbohydrate",
+      "label": "Other carbohydrates (polysaccharides, glycans)",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["polysacchar", "oligosacchar", "carbohydrate", "dextran", "\\bglucans?\\b", "starch", "amylose", "amylopectin", "pullulan", "chitosan", "\\bchitin\\b", "alginate", "xanthan", "hyalur", "pectin", "\\binulin\\b", "glycogen", "heparin", "chondroitin", "carrageenan", "galactoman", "\\bguar\\b", "arabinogalactan", "fucoidan", "\\bglycans?\\b"]
+    },
+    {
+      "id": "polymer",
+      "label": "Synthetic polymers",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bpolymers?\\b", "\\bcopolymers?\\b", "\\bPEG\\b", "polyethylene glycol", "\\bPEO\\b", "\\bPVP\\b", "polyvinyl", "polystyren", "\\blatex\\b", "\\bPMMA\\b", "polyacryl", "\\bPNIPA", "dendrimer", "\\bPAMAM\\b", "\\bPEI\\b", "polyethylen", "poly\\((?!(r?[AUCGT]|d[ATCG]|I\\s?C)\\))", "polyelectrolyte", "\\bPSS\\b", "polyamide", "poloxamer", "pluronic", "\\blignin\\b", "polylact", "\\bPLGA\\b", "polysiloxan", "\\bPDMS\\b"]
+    },
+    {
+      "id": "small_molecule",
+      "label": "Small molecules (all analytes of type Other with MW < 2 kDa; dyes, drugs)",
+      "fields": ["sample"],
+      "patterns": ["small[- ]molecule", "\\bdyes?\\b", "fluorescein", "rhodamine", "methylene blue", "\\bdrugs?\\b"],
+      "structural": "all_analytes_below_small_molecule_max_mw"
+    },
+    {
+      "id": "nucleic_acid",
+      "label": "Nucleic acids (DNA, RNA, plasmids, oligos)",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bDNA\\b(?![- ]?(polymerase|binding|ligase|gyrase|helicase|repair|methyltransferase|glycosylase))", "\\bRNA\\b(?![- ]?(polymerase|binding|helicase))", "\\bmRNA\\b", "\\bsiRNA\\b", "\\btRNA\\b", "\\brRNA\\b", "\\bds\\s?DNA\\b", "\\bss\\s?DNA\\b", "plasmid", "oligonucleo", "\\boligos?\\b", "aptamer", "nucleosom", "chromatin", "ribozyme"],
+      "structural": "any_analyte_type_dna_rna"
+    },
+    {
+      "id": "virus_vlp",
+      "label": "Other viruses and virus-like particles",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bvirus", "\\bviral\\b", "\\bVLPs?\\b", "virus[- ]like", "lentivir", "adenovir", "\\bAdV\\d*\\b", "bacteriophage", "\\bphages?\\b", "\\bcapsids?\\b"],
+      "exclude_if": ["aav"]
+    },
+    {
+      "id": "inorganic_np",
+      "label": "Inorganic nanoparticles other than silica",
+      "fields": ["sample", "run", "project"],
+      "patterns": ["\\bgold\\b", "\\bAuNPs?\\b", "\\bsilver\\b", "\\bAgNPs?\\b", "quantum dots?", "\\bQDs?\\b", "\\bCdSe\\b", "\\bCdTe\\b", "\\bTiO2\\b", "titania", "titanium dioxide", "iron oxide", "magnetite", "\\bFe3O4\\b", "\\bZnO\\b", "\\bCeO2\\b", "platinum", "palladium", "nanorods?", "nanoplatelets?", "\\bclay\\b", "montmorillonite", "laponite", "graphene", "carbon dots?", "nanodiamond"]
+    },
+    {
+      "id": "membrane",
+      "label": "Membrane proteins, detergents, nanodiscs",
+      "fields": ["sample", "buffer", "run", "project"],
+      "patterns": ["detergent", "\\bDDM\\b", "\\bLDAO\\b", "\\bCHAPS", "nanodisc", "amphipol", "membrane protein", "\\bSMALPs?\\b", "bicelle", "\\bmicelles?\\b", "\\bTriton\\b", "\\bC12E8\\b"]
+    },
+    {
+      "id": "standard_control",
+      "label": "Standards, controls and test runs (BSA, calibration, blanks, demo)",
+      "fields": ["sample", "run"],
+      "patterns": ["\\bBSA\\b", "bovine serum albumin", "\\bcalibrat", "\\bblank\\b", "buffer only", "\\bstandards?\\b", "\\bdemo\\b", "\\btest(ing)?\\b"]
+    }
+  ],
+  "application_classes": ["aav", "lnp", "density_matching", "density_gradient", "mab", "silica", "cellulose", "carbohydrate", "polymer", "small_molecule", "nucleic_acid", "virus_vlp", "inorganic_np", "membrane"],
+  "derived_classes": {
+    "mwl": "the dataset's cell and channel has at least mwl_min_wavelengths distinct wavelengths in this experiment",
+    "mwl_interaction": "mwl, and the solution has two or more analytes or its sample text matches a mixture pattern",
+    "protein_other": "an analyte of type Protein and no application class",
+    "unclassified": "no application class and no Protein analyte"
+  }
+}

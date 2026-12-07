@@ -1,0 +1,50 @@
+# group	text	must match (comma ids, or -)	must not match (comma ids, or -)
+sample	AAV8 full capsid 1e13 vg/ml	aav	-
+sample	AAV9_empty	aav	-
+sample	rAAV2-GFP lot 4	aav	-
+sample	adeno-associated virus serotype 5	aav	-
+sample	empty capsids	aav	-
+sample	AAVS1 knock-in cells	-	aav
+sample	mRNA-LNP lot 3	lnp,nucleic_acid	-
+sample	DSPC/chol liposomes	lnp	-
+sample	SM-102 lipid mix	lnp	-
+sample	LNP in 50% D2O	lnp,density_matching	-
+buffer	PBS in H2-18O	density_matching	-
+buffer	10 mM Tris in heavy water	density_matching	-
+buffer	CsCl 1.35 g/ml	density_gradient	-
+buffer	iodixanol 30%	density_gradient	-
+sample	trastuzumab 1 mg/ml	mab	-
+sample	IgG1 monomer/dimer	mab	-
+sample	Fab fragment	mab	-
+sample	bispecific antibody BsAb	mab	-
+sample	Fc fusion protein	mab	-
+sample	FcRn receptor	-	mab
+sample	Ludox silica 20 nm	silica	-
+sample	CNC cellulose nanocrystals	cellulose	-
+sample	carboxymethyl cellulose	cellulose	-
+sample	dextran T500	carbohydrate	-
+sample	BSA in 5% sucrose	standard_control	carbohydrate
+sample	polystyrene latex beads	polymer	-
+sample	PEG 8000	polymer	-
+sample	DNA polymerase I	-	nucleic_acid,polymer
+sample	RNA polymerase II	-	nucleic_acid,polymer
+sample	plasmid DNA supercoiled	nucleic_acid	-
+sample	poly(A) RNA	nucleic_acid	polymer
+sample	poly(N-isopropylacrylamide)	polymer	-
+sample	fluorescein dye	small_molecule	-
+sample	antiviral drug	small_molecule	virus_vlp
+sample	gold nanoparticles 20 nm	inorganic_np	-
+sample	DDM micelles	membrane	-
+sample	lentivirus vector	virus_vlp	-
+sample	chitosan	carbohydrate	-
+sample	CdSe QD	inorganic_np	-
+sample	glycerol 10% Tris-HCl pH 8	-	aav,lnp,mab,carbohydrate,polymer,small_molecule,nucleic_acid
+run	intensity calibration	standard_control	-
+run	test run	standard_control	-
+sample	lysozyme	-	aav,lnp,mab,carbohydrate,polymer,small_molecule,nucleic_acid,standard_control
+sample	hemoglobin 2 mg/ml	-	aav,lnp,mab,carbohydrate,polymer,small_molecule,nucleic_acid,standard_control
+mixture	IgG + antigen	mixture	-
+mixture	BSA+DNA	mixture	-
+mixture	protein:DNA 1:2	mixture	-
+mixture	Mg2+ 5 mM	-	mixture
+mixture	lysozyme	-	mixture

@@ -1,0 +1,355 @@
+{
+   "comment" : "Expected census counts for one database loaded with synthetic_data.sql (v2 rows plus experiment 7, a multi-speed AAV run in CsCl typed velocity, and experiment 8, a velocity run named ABDE). Every key here must match; keys not listed are not checked. datasets_dense_buffer was wrong in v1 and v2 (1; the CsCl buffer is dense too). v4 adds two GMP reports and three e-signature sets.",
+   "counts" : {
+      "aav_analyte_experiments_by_year_type" : {
+         "2025/velocity" : 2,
+         "2026/buoyancy" : 1
+      },
+      "abde_analyses_by_etype" : {
+         "MWL" : 1
+      },
+      "abde_like_velocity_by_evidence" : {
+         "both" : 1,
+         "density_gradient_text" : 1
+      },
+      "abde_like_velocity_experiments_by_year" : {
+         "2024" : 1,
+         "2025" : 1
+      },
+      "abde_like_velocity_multispeed" : 1,
+      "analytes" : 10,
+      "analytes_aav_regex" : 3,
+      "analytes_aav_regex_with_extinction" : 1,
+      "analytes_by_type" : {
+         "DNA" : 1,
+         "Other" : 3,
+         "Protein" : 6
+      },
+      "analytes_gradient_forming" : 0,
+      "autoflowHistory_by_type" : {
+         "ABDE/gmp=YES" : 1
+      },
+      "autoflow_by_type" : {
+         "VELOCITY-MWL/gmp=NO" : 1,
+         "VELOCITY/gmp=YES" : 1
+      },
+      "autoflow_by_type_year" : {
+         "ABDE/gmp=YES/2026" : 1,
+         "VELOCITY-MWL/gmp=NO/2025" : 1,
+         "VELOCITY/gmp=YES/2024" : 1
+      },
+      "autoflow_first_last" : {
+         "ABDE/gmp=YES" : {
+            "first" : "2026-01",
+            "last" : "2026-01"
+         },
+         "VELOCITY-MWL/gmp=NO" : {
+            "first" : "2025-03",
+            "last" : "2025-03"
+         },
+         "VELOCITY/gmp=YES" : {
+            "first" : "2024-06",
+            "last" : "2024-06"
+         }
+      },
+      "best_rmsd_log10_by_optics" : {
+         "IP" : {
+            "-1.5" : 1,
+            "-1.7" : 1
+         },
+         "RA" : {
+            "-2.0" : 1,
+            "-2.5" : 6,
+            "-2.6" : 1,
+            "-2.7" : 1,
+            "-3.0" : 1
+         }
+      },
+      "buffers" : 3,
+      "buffers_gradient" : 1,
+      "buoyancy_experiments_by_year" : {
+         "2026" : 1
+      },
+      "buoyancy_people" : 2,
+      "cell_channels" : 12,
+      "channels_by_wavelength_count" : {
+         "1" : 6,
+         "2" : 1,
+         "4-9" : 1
+      },
+      "classes" : {
+         "aav" : {
+            "cell_channels" : 4,
+            "datasets" : 9,
+            "datasets_by_max_speed" : {
+               "40000" : 7,
+               "60000" : 2
+            },
+            "datasets_by_optics" : {
+               "RA" : 9
+            },
+            "datasets_sample_level" : 7,
+            "experiments" : 3,
+            "with_hpc_model" : 6,
+            "with_mc_model" : 2,
+            "with_model" : 6
+         },
+         "carbohydrate" : {
+            "datasets" : 1,
+            "datasets_by_max_speed" : {
+               "unknown" : 1
+            },
+            "with_model" : 0
+         },
+         "cellulose" : {
+            "datasets" : 0
+         },
+         "density_gradient" : {
+            "cell_channels" : 3,
+            "datasets" : 3,
+            "datasets_sample_level" : 2,
+            "experiments" : 3,
+            "with_hpc_model" : 1,
+            "with_model" : 1
+         },
+         "density_matching" : {
+            "datasets" : 1,
+            "datasets_sample_level" : 1,
+            "with_hpc_model" : 1,
+            "with_model" : 1
+         },
+         "inorganic_np" : {
+            "datasets" : 0
+         },
+         "lnp" : {
+            "datasets" : 1,
+            "datasets_sample_level" : 1,
+            "with_hpc_model" : 1,
+            "with_model" : 1
+         },
+         "mab" : {
+            "cell_channels" : 2,
+            "datasets" : 2,
+            "datasets_by_optics" : {
+               "IP" : 2
+            },
+            "datasets_sample_level" : 1,
+            "experiments" : 1,
+            "with_hpc_model" : 1,
+            "with_mc_model" : 0,
+            "with_model" : 2
+         },
+         "membrane" : {
+            "datasets" : 0
+         },
+         "mwl" : {
+            "cell_channels" : 1,
+            "datasets" : 5,
+            "datasets_sample_level" : 5,
+            "experiments" : 1,
+            "with_hpc_model" : 5,
+            "with_mc_model" : 2,
+            "with_model" : 5
+         },
+         "mwl_interaction" : {
+            "cell_channels" : 1,
+            "datasets" : 5,
+            "datasets_sample_level" : 5,
+            "experiments" : 1,
+            "with_hpc_model" : 5,
+            "with_mc_model" : 2,
+            "with_model" : 5
+         },
+         "nucleic_acid" : {
+            "cell_channels" : 2,
+            "datasets" : 6,
+            "datasets_by_max_speed" : {
+               "30000" : 1,
+               "40000" : 5
+            },
+            "datasets_sample_level" : 6,
+            "experiments" : 2,
+            "with_hpc_model" : 6,
+            "with_mc_model" : 2,
+            "with_model" : 6
+         },
+         "polymer" : {
+            "datasets" : 1,
+            "with_model" : 0
+         },
+         "protein_other" : {
+            "datasets" : 0
+         },
+         "silica" : {
+            "datasets" : 0
+         },
+         "small_molecule" : {
+            "datasets" : 1,
+            "datasets_sample_level" : 1,
+            "with_hpc_model" : 1,
+            "with_model" : 1
+         },
+         "standard_control" : {
+            "cell_channels" : 2,
+            "datasets" : 2,
+            "datasets_by_max_speed" : {
+               "45000" : 1,
+               "60000" : 1
+            },
+            "datasets_sample_level" : 2,
+            "experiments" : 2,
+            "with_hpc_model" : 1,
+            "with_mc_model" : 0,
+            "with_model" : 2
+         },
+         "unclassified" : {
+            "datasets" : 0
+         },
+         "virus_vlp" : {
+            "datasets" : 0
+         }
+      },
+      "components_with_spectrum" : {
+         "Analyte/Extinction" : 2
+      },
+      "datasets" : 18,
+      "datasets_by_family" : {
+         "2DSA" : 8,
+         "2DSA-CG" : 2,
+         "GA" : 1,
+         "PCSA" : 1,
+         "unparsed" : 1
+      },
+      "datasets_by_optics" : {
+         "IP" : 2,
+         "RA" : 14,
+         "RI" : 1,
+         "unknown" : 1
+      },
+      "datasets_by_wavelength" : {
+         "240-269" : 4,
+         "270-289" : 6,
+         "290-399" : 2,
+         "600-700" : 2,
+         "<240" : 1,
+         "species-fit" : 2,
+         "unknown" : 1
+      },
+      "datasets_dense_buffer" : 3,
+      "datasets_edited" : 14,
+      "datasets_run_level_only" : 4,
+      "datasets_with_hpc_model" : 11,
+      "datasets_with_mc_model" : 2,
+      "datasets_with_model" : 12,
+      "edits" : 14,
+      "experiments" : 8,
+      "experiments_by_duration" : {
+         "12-24h" : 2,
+         "24-48h" : 1,
+         "3-6h" : 1,
+         "6-12h" : 2
+      },
+      "experiments_by_max_speed" : {
+         "30000" : 1,
+         "40000" : 1,
+         "45000" : 2,
+         "60000" : 2
+      },
+      "experiments_by_runType" : {
+         "IP" : 1,
+         "RA" : 6,
+         "RI" : 1
+      },
+      "experiments_by_temp" : {
+         "20" : 6,
+         "25" : 1,
+         "unknown" : 1
+      },
+      "experiments_by_type" : {
+         "buoyancy" : 1,
+         "calibration" : 1,
+         "velocity" : 6
+      },
+      "experiments_by_year" : {
+         "2012" : 1,
+         "2024" : 2,
+         "2025" : 4,
+         "2026" : 1
+      },
+      "experiments_multi_speed" : 2,
+      "experiments_on_optima" : 5,
+      "experiments_with_speedsteps" : 6,
+      "gmp_esign_by_year_status" : {
+         "2024/NO" : 1,
+         "2026/YES" : 1,
+         "unknown/YES" : 1
+      },
+      "gmp_reports_by_year" : {
+         "2025" : 1,
+         "2026" : 1
+      },
+      "gradient_experiments_by_type" : {
+         "buoyancy" : 1,
+         "velocity" : 1
+      },
+      "hpc_cpu_hours" : 12,
+      "hpc_investigators" : 2,
+      "hpc_requests_by_method" : {
+         "2DSA" : 2,
+         "2DSA_CG" : 1,
+         "GA" : 1
+      },
+      "hpc_requests_by_year" : {
+         "2025" : 3,
+         "2026" : 1
+      },
+      "hpc_results_by_status" : {
+         "completed" : 3,
+         "failed" : 1
+      },
+      "instruments" : 2,
+      "instruments_optima" : 1,
+      "models" : 15,
+      "models_by_family" : {
+         "2DSA-CG/hpc" : 2,
+         "2DSA/hpc" : 10,
+         "GA/hpc" : 1,
+         "PCSA/local" : 1,
+         "unparsed/other" : 1
+      },
+      "models_flags" : {
+         "fit_meniscus_bottom" : 1,
+         "global" : 1,
+         "iterative" : 1,
+         "mc" : 2,
+         "no_edit_link" : 1,
+         "unparsed" : 1
+      },
+      "models_on_aav_analyte_experiments" : {
+         "2DSA/hpc" : 6,
+         "GA/hpc" : 1,
+         "PCSA/local" : 1
+      },
+      "models_on_ssf_experiments" : {
+         "2DSA-CG/hpc" : 1,
+         "2DSA/hpc" : 1
+      },
+      "noise_records" : 2,
+      "people_rows" : 0,
+      "projects" : 2,
+      "reportDocument_rows" : 0,
+      "report_rows" : 0,
+      "solutions" : 10,
+      "ssf_datasets" : 2,
+      "ssf_experiments" : 1,
+      "ssf_of_aav_experiments" : 1,
+      "velmwl_analyses" : 1,
+      "velmwl_with_species_selection" : 1,
+      "velocity_experiments_by_year_maxwl" : {
+         "2024/1" : 1,
+         "2024/none" : 1,
+         "2025/1" : 2,
+         "2025/4-9" : 1
+      }
+   }
+}
