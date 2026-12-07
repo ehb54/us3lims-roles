@@ -58,7 +58,7 @@ Add `--exclude <host>:<db label>` for each copy, test or teaching database to le
 - **species-fit runs**: the multi-wavelength species fit writes synthetic runs named `SSF-<runID>` (`us_mwl_species_fit.cpp`). They are counted separately and left out of the class tallies.
 - **ABDE**: buoyancy-typed experiments, plus velocity-typed experiments with a gradient-forming buffer or analyte, or a density-gradient class in their text. Some ABDE runs were imported as velocity to get past import problems. The rollup prints both counts as a range.
 - **GMP reports**: `autoflowGMPReport` rows, by year of `timeCreated`. That column updates on every change, so the year is that of the report's last change.
-- **GMP signature sets**: `autoflowGMPReportEsign` rows, by `eSignStatusAll` (`YES` = complete) and by the year of the run with the same ID, from `autoflowHistory` or else `autoflow`. Rows whose run is not found are `unknown`.
+- **GMP signature sets**: one per GMP run, created when the run is set up. A set stays in `autoflowGMPReportEsign` while signatures are pending (`eSignStatusAll` = NO). When the last signer signs, the set is moved to `autoflowGMPReportEsignHistory` (`eSignStatusAll` = YES). The census counts both tables (`gmp_esign_by_year_status` and `gmp_esign_history_by_year_status`), by status and by the year of the run with the same ID, taken from `autoflowHistory` or else `autoflow`. Sets whose run is not found are `unknown`. Census v4 read only the live table.
 
 ## Validation of the application classes
 
