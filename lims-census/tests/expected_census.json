@@ -281,6 +281,9 @@
       "experiments_with_speedsteps" : 6,
       "gmp_esign_by_year_status" : {
          "2024/NO" : 1,
+         "unknown/NO" : 1
+      },
+      "gmp_esign_history_by_year_status" : {
          "2026/YES" : 1,
          "unknown/YES" : 1
       },

@@ -28,9 +28,11 @@
  * v4 adds GMP reports and e-signatures:
  *   - autoflowGMPReport rows by year of timeCreated. That column is
  *     ON UPDATE CURRENT_TIMESTAMP, so the year is the year of the last change;
- *   - autoflowGMPReportEsign rows by eSignStatusAll (YES = a complete
- *     signature set) and by year of their run, through autoflowHistory or
+ *   - autoflowGMPReportEsign rows by eSignStatusAll and by year of their run, through autoflowHistory or
  *     autoflow on the same ID (the table has no date of its own).
+ * v5 also counts autoflowGMPReportEsignHistory the same way. Completed
+ * signature sets are moved there from the live table, so v4 counted only
+ * the pending ones.
  * No blob or JSON column is read.
  *
  * Read-only by construction:
@@ -47,7 +49,7 @@
  */
 
 $self           = $argv[0];
-$census_version = "4";
+$census_version = "5";
 ini_set( 'memory_limit', '4G' );
 
 $STDERR = fopen( 'php://stderr', 'w' );
@@ -862,22 +864,28 @@ function census_db( $db, $rules, $opts ) {
             inc( $C[ 'gmp_reports_by_year' ], $r[ 'y' ] === null ? 'unknown' : $r[ 'y' ], intval( $r[ 'n' ] ) );
         }
     }
-    if ( has_t( $schema, 'autoflowGMPReportEsign' ) && has_c( $schema, 'autoflowGMPReportEsign', 'eSignStatusAll' ) && has_c( $schema, 'autoflowGMPReportEsign', 'autoflowID' ) ) {
-        $C[ 'gmp_esign_by_year_status' ] = [];   ## "year/YES" = complete signature sets
-        $joins = '';
-        $years = [];
-        foreach ( [ 'autoflowHistory' => 'h', 'autoflow' => 'a' ] as $t => $al ) {
-            if ( has_t( $schema, $t ) && has_c( $schema, $t, 'ID' ) ) {
-                $dc = array_values( array_filter( [ 'runStarted', 'created' ], function ( $c ) use ( $schema, $t ) { return has_c( $schema, $t, $c ); } ) );
-                if ( $dc ) {
-                    $joins  .= " left join $D.`$t` $al on $al.ID = e.autoflowID";
-                    $years[] = "date_format(nullif(coalesce(" . implode( ', ', array_map( function ( $c ) use ( $al ) { return "$al.$c"; }, $dc ) ) . "), 0), '%Y')";
-                }
+    ## Signature sets: the live table holds the pending ones. When the last
+    ## signer signs, us_esigner_gmp copies the set to autoflowGMPReportEsignHistory
+    ## and deletes it from the live table (ultrascan3 ba6c33cdc, Aug 2023), so
+    ## completed sets are counted from the history table (v5).
+    $joins = '';
+    $years = [];
+    foreach ( [ 'autoflowHistory' => 'h', 'autoflow' => 'a' ] as $t => $al ) {
+        if ( has_t( $schema, $t ) && has_c( $schema, $t, 'ID' ) ) {
+            $dc = array_values( array_filter( [ 'runStarted', 'created' ], function ( $c ) use ( $schema, $t ) { return has_c( $schema, $t, $c ); } ) );
+            if ( $dc ) {
+                $joins  .= " left join $D.`$t` $al on $al.ID = e.autoflowID";
+                $years[] = "date_format(nullif(coalesce(" . implode( ', ', array_map( function ( $c ) use ( $al ) { return "$al.$c"; }, $dc ) ) . "), 0), '%Y')";
             }
         }
-        $yexpr = $years ? 'coalesce(' . implode( ', ', $years ) . ')' : 'NULL';
-        foreach ( q_rows( "select $yexpr y, e.eSignStatusAll s, count(*) n from $D.autoflowGMPReportEsign e$joins group by y, s" ) as $r ) {
-            inc( $C[ 'gmp_esign_by_year_status' ], ( $r[ 'y' ] === null ? 'unknown' : $r[ 'y' ] ) . '/' . $r[ 's' ], intval( $r[ 'n' ] ) );
+    }
+    $yexpr = $years ? 'coalesce(' . implode( ', ', $years ) . ')' : 'NULL';
+    foreach ( [ 'autoflowGMPReportEsign' => 'gmp_esign_by_year_status', 'autoflowGMPReportEsignHistory' => 'gmp_esign_history_by_year_status' ] as $et => $key ) {
+        if ( has_t( $schema, $et ) && has_c( $schema, $et, 'eSignStatusAll' ) && has_c( $schema, $et, 'autoflowID' ) ) {
+            $C[ $key ] = [];   ## keys "year/NO" and "year/YES"
+            foreach ( q_rows( "select $yexpr y, e.eSignStatusAll s, count(*) n from $D.`$et` e$joins group by y, s" ) as $r ) {
+                inc( $C[ $key ], ( $r[ 'y' ] === null ? 'unknown' : $r[ 'y' ] ) . '/' . $r[ 's' ], intval( $r[ 'n' ] ) );
+            }
         }
     }
     if ( has_t( $schema, 'autoflowAnalysisVelMwl' ) ) {

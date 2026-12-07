@@ -192,13 +192,17 @@ INSERT INTO rawData (rawDataID, rawDataGUID, label, filename, experimentID, solu
 
 -- v4 additions: GMP reports and e-signature sets.
 -- Report years come from timeCreated. Signature-set years come from the run with the same ID:
--- 3 is in autoflowHistory (2026), 2 is in autoflow (2024), 99 is in neither (unknown).
+-- 3 is in autoflowHistory (2026), 2 is in autoflow (2024), 98 and 99 are in neither (unknown).
+-- As in us_esigner_gmp, the live table holds only pending sets (NO); a completed set (YES)
+-- is moved to autoflowGMPReportEsignHistory, whose ID is copied from the live row.
 INSERT INTO autoflowGMPReport (autoflowHistoryID, autoflowHistoryName, protocolName, timeCreated) VALUES
  (3, 'h3', 'p', '2026-01-11 10:00:00'),
  (2, 'h2', 'p', '2025-06-02 10:00:00');
 INSERT INTO autoflowGMPReportEsign (autoflowID, autoflowName, eSignStatusAll) VALUES
- (3,  'a3',  'YES'),
  (2,  'a2',  'NO'),
- (99, 'a99', 'YES');
+ (99, 'a99', 'NO');
+INSERT INTO autoflowGMPReportEsignHistory (ID, autoflowID, autoflowName, eSignStatusAll) VALUES
+ (10, 3,  'a3',  'YES'),
+ (11, 98, 'a98', 'YES');
 
 SET FOREIGN_KEY_CHECKS = 1;

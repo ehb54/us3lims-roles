@@ -5,11 +5,11 @@
 # Merge lims_census.php outputs (one JSON per host) into Markdown tables.
 # Input holds counts only; so does the output.
 # Counts from 1 to 9 print as "<10" unless --no-suppress is given.
-# v2 adds the section on (AAV, multi-wavelength SV, ABDE). v3 adds the
+# v2 adds a section on AAV, multi-wavelength SV and ABDE. v3 adds the
 # ABDE range: buoyancy-typed experiments, plus velocity-typed experiments with
-# gradient evidence (tickets #133, #413). v4 adds GMP reports and complete
-# e-signature sets by year. It also reads v1-v3 files; the tables
-# they lack are then empty.
+# gradient evidence (tickets #133, #413). v4 adds GMP reports and
+# e-signature sets by year; v5 adds completed sets from the history table.
+# It also reads older files; the tables they lack are then empty.
 #
 # usage: census_rollup.pl [--no-suppress] [--exclude host:db ...] census1.json [census2.json ...]
 #
@@ -233,20 +233,31 @@ $out .= "## Automated (autoflow) runs\n\n" . table( [ 'type / GMP', 'runs (curre
 my $ab = sum_hash( \@dbs, 'abde_analyses_by_etype' );
 $out .= "ABDE analyses by type: " . join( ', ', map { "$_ " . fmt( $ab->{ $_ } ) } sort keys %$ab ) . "\n\n" if %$ab;
 
-# GMP reports and e-signature sets (v4)
-my $gr = sum_hash( \@dbs, 'gmp_reports_by_year' );
+# GMP reports and e-signature sets (v4; v5 adds the history table). Pending sets stay in
+# autoflowGMPReportEsign; us_esigner_gmp moves a set to autoflowGMPReportEsignHistory when the
+# last signer signs, so completed sets are counted from the history table. Census v4 files lack
+# that key, and their completed sets are reported as not counted.
+my $gr  = sum_hash( \@dbs, 'gmp_reports_by_year' );
 my $ge2 = sum_hash( \@dbs, 'gmp_esign_by_year_status' );
-my ( %es, %gyears );
-for my $k ( keys %$ge2 ) { my ( $y, $s ) = split m{/}, $k, 2; $es{ $y }{ $s } += $ge2->{ $k }; $gyears{ $y } = 1; }
+my $gh2 = sum_hash( \@dbs, 'gmp_esign_history_by_year_status' );
+my @with_live = grep { exists $_->{ c }{ gmp_esign_by_year_status } } @dbs;
+my $n_hist    = grep { exists $_->{ c }{ gmp_esign_history_by_year_status } } @with_live;
+my ( %pend, %done, %odd, %gyears );
+for my $k ( keys %$ge2 ) { my ( $y, $s ) = split m{/}, $k, 2; $gyears{ $y } = 1; if ( $s eq 'YES' ) { $done{ $y } += $ge2->{ $k } } else { $pend{ $y } += $ge2->{ $k } } }
+for my $k ( keys %$gh2 ) { my ( $y, $s ) = split m{/}, $k, 2; $gyears{ $y } = 1; if ( $s eq 'YES' ) { $done{ $y } += $gh2->{ $k } } else { $odd{ $y } += $gh2->{ $k } } }
 $gyears{ $_ } = 1 for keys %$gr;
 if ( %gyears ) {
     my @ys = sort { ( $a eq 'unknown' ) <=> ( $b eq 'unknown' ) || $a cmp $b } keys %gyears;
-    my ( $tr, $ty, $tn ) = ( 0, 0, 0 );
-    my @rows = map { my $y = $_; $tr += $gr->{ $y } // 0; $ty += $es{ $y }{ YES } // 0; $tn += $es{ $y }{ NO } // 0;
-                     [ $y, fmt( $gr->{ $y } ), fmt( $es{ $y }{ YES } ), fmt( $es{ $y }{ NO } ) ] } @ys;
-    push @rows, [ '**all**', fmt( $tr ), fmt( $ty ), fmt( $tn ) ];
-    $out .= "GMP reports and e-signature sets. Report years are the year of the last change (timeCreated updates on every change); signature-set years are the year of their run:\n\n"
-          . table( [ 'year', 'GMP reports', 'signature sets complete', 'signature sets incomplete' ], @rows );
+    my $counted = @with_live && $n_hist == @with_live;
+    my ( $tr, $tp, $td ) = ( 0, 0, 0 );
+    my @rows = map { my $y = $_; $tr += $gr->{ $y } // 0; $tp += $pend{ $y } // 0; $td += $done{ $y } // 0;
+                     [ $y, fmt( $gr->{ $y } ), fmt( $pend{ $y } ), $counted ? fmt( $done{ $y } ) : 'not counted' ] } @ys;
+    push @rows, [ '**all**', fmt( $tr ), fmt( $tp ), $counted ? fmt( $td ) : 'not counted' ];
+    $out .= "GMP reports and e-signature sets. Report years are the year of the last change (timeCreated updates on every change); signature-set years are the year of their run ('unknown' = run not found). Pending sets are in autoflowGMPReportEsign; completed sets are moved to autoflowGMPReportEsignHistory:\n\n"
+          . table( [ 'year', 'GMP reports', 'signature sets pending', 'signature sets completed' ], @rows );
+    $out .= sprintf( "Completed sets are not counted for %d of the %d databases that have the e-signature table: their census (v4) did not read the history table.\n\n", @with_live - $n_hist, scalar @with_live ) unless $counted;
+    my $nodd = 0; $nodd += $_ for values %odd;
+    $out .= "Rows in the history table that are not complete (eSignStatusAll = NO): " . fmt( $nodd ) . ".\n\n" if $nodd;
 }
 
 # ------------------------------------------------------------------ 6b. AAV, multi-wavelength SV, ABDE
