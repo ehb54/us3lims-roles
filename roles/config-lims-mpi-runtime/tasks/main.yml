@@ -112,13 +112,10 @@
 ## This task used to
 ## run unconditionally, re-asserting ppbj/maxproc/env_script_lines from
 ## slurm_cores/lims_mpi_environment on every single run -- including a
-## re-run on an already-upgraded host, where uslims_upgrade.php's own
-## step 3 is now the one computing and owning these exact per-cluster
-## settings (sizing, env_script_lines). Ran: ppbj reset from an
-## operator/upgrade-computed 8 to 16 on every re-run, silently. Once a
-## host has been upgraded, this task must leave global_config.php's
-## cluster sizing to the upgrade script, the same "one owner" rule
-## global_config.php's own copy task above already follows -- so this
+## re-run on an already-configured host, silently resetting the
+## cluster sizing an operator had set (ppbj 8 back to 16). Once the file
+## has been written, this task must leave it to the operator, the same
+## "one owner" rule global_config.php's own copy task above already follows -- so this
 ## only runs on a genuinely fresh install, never on an already-upgraded
 ## or still-pre-upgrade host. A fresh install still marked unfinished also
 ## gets it: the run that copied the template may have died before this task.
@@ -142,7 +139,7 @@
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppn'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppbj'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['maxproc'] = {{ slurm_cores | int }};
-      $cluster_details[{{ lims_local_cluster | to_json }}]['env_script_lines'] = {{ lims_mpi_environment | to_json }};
+      $cluster_details[{{ lims_local_cluster | to_json }}]['env_script_lines'] = {{ ((lims_mpi_environment | trim) ~ (lims_mpich_launcher if lims_selected_mpi.implementation == 'mpich' else '')) | to_json }};
     validate: '/usr/bin/php -l %s'
   when: >-
     (NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == '')

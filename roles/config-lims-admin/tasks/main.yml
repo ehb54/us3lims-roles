@@ -10,10 +10,8 @@
 ## (userdel) came right back on the very next run, key and all. A plain
 ## "does the account already exist" check cannot tell "never created" from
 ## "created, then deliberately removed" apart (both read as absent) -- a
-## marker file that, once created, is never removed by this role again is
-## the same pattern cluster_config.php's own "first install only" check
-## already established elsewhere in this playbook, here scoped to "has
-## this role ever provisioned admin accounts on this host."
+## marker file that, once created, is never removed by this role again,
+## scoped to "has this role ever provisioned admin accounts on this host."
 - name: Check whether admin accounts have already been provisioned once
   ansible.builtin.stat:
     path: /etc/lims-admin-accounts-provisioned
