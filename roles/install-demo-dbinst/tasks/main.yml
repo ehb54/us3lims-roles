@@ -142,6 +142,27 @@
     - NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
     - not demo_in_place | bool
 
+## stage3_import_databases.php clones the instance with a plain "git clone" of us3lims_dbinst (dbutils
+## dbmigrate, on release-2026-Q3 and on main), so the new docroot is on dbinst's default branch whatever
+## dbinst_branch is: a release-2026-Q3 (4.2.0) install got a 4.3.0-dev demo instance, and the
+## play's instance gate (release_gate_at_least) accepts it. Only an instance this run just
+## imported is moved; an existing one is left to the LIMS upgrade tools.
+- name: Put the demo instance this run imported on dbinst_branch
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}/uslims3_Demo"
+      - checkout
+      - "{{ dbinst_branch }}"
+  become: true
+  become_user: us3
+  register: demo_dbinst_checkout
+  changed_when: "'Already on' not in demo_dbinst_checkout.stderr"
+  when:
+    - not NO_LIMS | default(false) | bool
+    - not demo_in_place | bool
+
 - name: update passwords
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/database/utils"
