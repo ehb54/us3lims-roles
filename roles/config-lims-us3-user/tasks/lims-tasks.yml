@@ -51,14 +51,14 @@
         path: '{{ user_home }}/us3/lims/bin/cluster_config.php'
       register: cluster_config_exists
 
-    - name: copy cluster_config.php.template to cluster_config.php (release before 4.3.0, first install only -- see the check above)
+    - name: Copy cluster_config.php.template to cluster_config.php (release before 4.3.0, first install only -- see the check above)
       ansible.builtin.copy:
-        remote_src: yes
+        remote_src: true
         src: '{{ user_home }}/us3/lims/bin/cluster_config.php.template'
         dest: '{{ user_home }}/us3/lims/bin/cluster_config.php'
         owner: us3
         group: us3
-        mode: 0644
+        mode: '0644'
       when: not cluster_config_exists.stat.exists
 
 - name: Change permissions in gridctl
