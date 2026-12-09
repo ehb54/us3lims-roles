@@ -31,24 +31,35 @@
     group: us3
     mode: 0755
 
-## An operator's cluster_config.php is where cluster/pool entries actually
-## live once a site is running -- copying the template over it on every
-## run, with no existence check at all, reverted every edit on the very
-## next ansible run.
-- name: Check whether cluster_config.php already exists
-  ansible.builtin.stat:
-    path: '{{ user_home }}/us3/lims/bin/cluster_config.php'
-  register: cluster_config_exists
+## gridctl's cluster_config.php is used by releases before 4.3.0 only. From
+## 4.3.0, cluster_status.php reads the clusters from global_config.php and
+## gridctl no longer ships cluster_config.php.template, so a 4.3.0 or later
+## install skips both tasks. An older release (release-2026-Q3, 4.2.0, and
+## before) still needs the file: a site that must be rebuilt at the release
+## it runs gets it from that release's template, as before.
+## lims_pre_430 comes from install-lims-server-playbook.yml's pre_tasks; when
+## this role runs without it, the same test is made on site_release_version.
+- name: Gridctl's cluster_config.php, for a release before 4.3.0 only
+  when: lims_pre_430 | default(site_release_version | default('') | string | length > 0 and (site_release_version | string) is version('4.3.0', '<')) | bool
+  block:
+    ## An operator's cluster_config.php is where cluster/pool entries actually
+    ## live once a site is running -- copying the template over it on every
+    ## run, with no existence check at all, reverted every edit on the very
+    ## next ansible run.
+    - name: Check whether cluster_config.php already exists (release before 4.3.0)
+      ansible.builtin.stat:
+        path: '{{ user_home }}/us3/lims/bin/cluster_config.php'
+      register: cluster_config_exists
 
-- name: copy cluster_config.php.template to cluster_config.php (first install only -- see the check above)
-  ansible.builtin.copy:
-   remote_src: yes
-   src: '{{ user_home }}/us3/lims/bin/cluster_config.php.template'
-   dest: '{{ user_home }}/us3/lims/bin/cluster_config.php'
-   owner: us3
-   group: us3
-   mode: 0644
-  when: not cluster_config_exists.stat.exists
+    - name: copy cluster_config.php.template to cluster_config.php (release before 4.3.0, first install only -- see the check above)
+      ansible.builtin.copy:
+        remote_src: yes
+        src: '{{ user_home }}/us3/lims/bin/cluster_config.php.template'
+        dest: '{{ user_home }}/us3/lims/bin/cluster_config.php'
+        owner: us3
+        group: us3
+        mode: 0644
+      when: not cluster_config_exists.stat.exists
 
 - name: Change permissions in gridctl
   file:
