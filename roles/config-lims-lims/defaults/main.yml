@@ -40,6 +40,11 @@ us3_db_host: "localhost"
 us3_db_name: "newus3"
 us3_db_user: "new_us3user"
 
+## $single_tenant_deployment in global_config.php on a fresh install of 4.3.0 or later
+## (ultrascan-tickets#1408): true for one organization (its own instances and the Demo), false for
+## a shared host serving several. Never changed on an existing host.
+lims_single_tenant_deployment: true
+
 gbl_db_host: "localhost"
 gbl_db_name: "gfac"
 gbl_db_user: "gfac"

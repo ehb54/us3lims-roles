@@ -58,6 +58,8 @@ Modifying the install-lims-server-playbook.yml is a good starting ground.
 
 `lims_enable_pam` - `true` to enable PAM login; sets `enable_PAM` in the same base config. Default `false`.
 
+`lims_single_tenant_deployment` - on a fresh install of 4.3.0 or later, sets `$single_tenant_deployment` in `global_config.php`. `true` (the default) for one organization, with its own instances and the Demo; `false` for a shared host serving several. On a single-tenant host, the queue pages show a level-4 admin only the jobs of the instance they are logged into, and `uslims_upgrade.php`'s idle check stops on a busy Slurm node. An existing host, or a release before 4.3.0, is left as it is; change it there in `global_config.php` or with `uslims_upgrade.php --single-tenant yes|no`.
+
 Set both in the inventory or host_vars, not in the playbook's `vars:`, which would override them.
 
 ### Release pinning
