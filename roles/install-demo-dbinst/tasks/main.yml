@@ -134,10 +134,28 @@
            delete from newus3.metadata where dbname='uslims3_Demo';
   when: not demo_in_place | bool
 
+## The import runs as us3 (ultrascan-tickets#1405): stage3_import_databases.php's makeconfig.php call writes
+## the instance's config.php after its chown -R us3:us3, so a run as root (the play's become) left that file,
+## and this task's lastmigrate.log, root's. An earlier run as root may have left lastmigrate.log behind.
+- name: Hand the demo import log to us3
+  ansible.builtin.file:
+    path: "{{ user_home }}/us3/lims/database/utils/dbmigrate/lastmigrate.log"
+    state: touch
+    owner: us3
+    group: us3
+    mode: '0644'
+    access_time: preserve
+    modification_time: preserve
+  when:
+    - not NO_LIMS | default(false) | bool
+    - not demo_in_place | bool
+
 - name: import data
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/database/utils/dbmigrate"
     cmd: "yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims.aucsolutions.com {{ hostname }} {{ ipaddr_ext }} > lastmigrate.log 2>&1"
+  become: true
+  become_user: us3
   when:
     - NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
     - not demo_in_place | bool
