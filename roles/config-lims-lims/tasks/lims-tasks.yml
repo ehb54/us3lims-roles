@@ -57,6 +57,24 @@
    mode: 0644
   when: not global_config_existed_already.stat.exists
 
+## The template (4.3.0 and later) sets $single_tenant_deployment = false, a shared host, and
+## uslims_upgrade.php asks for it only when the key is missing, so a fresh install came up
+## multi-tenant: a level-4 admin's queue pages showed every instance's jobs, and the idle check
+## let a busy node pass. lims_single_tenant_deployment (default true: one organization, its
+## instances and the Demo) sets it instead; a shared host sets it to false (ultrascan-tickets#1408).
+## On a fresh install only, so a later run never changes a site's choice, and only for a known
+## 4.3.0 or later release: an earlier template has no such line, and replace never adds one.
+- name: Set $single_tenant_deployment in global_config.php (fresh install of 4.3.0 or later only)
+  ansible.builtin.replace:
+    path: "{{ www_common }}/global_config.php"
+    regexp: '^\$single_tenant_deployment\s*=\s*(true|false)\s*;'
+    replace: "$single_tenant_deployment = {{ 'true' if lims_single_tenant_deployment | default(true) | bool else 'false' }};"
+  when:
+    - not global_config_existed_already.stat.exists
+    - not lims_pre_430 | default(false) | bool
+    - site_release_version | default('') | string | length > 0
+    - (site_release_version | string) is version('4.3.0', '>=')
+
 ## config-lims-mpi-runtime moved to its own entry in the top-level
 ## playbook, after build-mpich/build-us-mpi: it shells out to mpirun/us_mpi_analysis, neither
 ## of which exist yet at this point in the play -- this role runs before
