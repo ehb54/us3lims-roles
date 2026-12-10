@@ -121,6 +121,28 @@
     - lims_php_changes_php | bool
     - lims_php_require_idle | bool
 
+# Through the us3-listen unit, which every LIMS host runs gridctl with (ultrascan-tickets#1409): a raw
+# "php services.php stop" left the oneshot unit reported active, so a later start did nothing.
+# The systemd module with no state reports the unit (LoadState not-found when it is missing).
+- name: Read the us3-listen unit
+  ansible.builtin.systemd:
+    name: us3-listen.service
+  register: lims_php_listen_unit
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+
+- name: Stop on a host without the us3-listen unit
+  ansible.builtin.fail:
+    msg: >-
+      us3-listen.service is not installed on this host (LoadState={{ lims_php_listen_unit.status.LoadState | default('unknown') }}).
+      Every LIMS host runs gridctl through that unit (User={{ lims_php_lims_user }}, as the start-lims-services
+      role installs it); install it, then rerun. Nothing was changed.
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+    - lims_php_listen_unit.status.LoadState | default('') != 'loaded'
+
 - name: Make the state directory
   ansible.builtin.file:
     path: "{{ lims_php_state_dir }}"
@@ -140,7 +162,54 @@
     - lims_php_changes_php | bool
     - lims_php_services_running | length > 0
 
-- name: Stop the gridctl services
+# KillMode=process for this stop, as start-lims-services' idle.yml does: a unit without it (4.2.0's)
+# kills every job monitor in its cgroup. A runtime drop-in, which services-start.yml removes.
+- name: Make the runtime drop-in directory for us3-listen
+  ansible.builtin.file:
+    path: /run/systemd/system/us3-listen.service.d
+    state: directory
+    mode: "0755"
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+    - lims_php_listen_unit.status.KillMode | default('') != 'process'
+
+- name: Stop only the gridctl daemons, through a runtime drop-in
+  ansible.builtin.copy:
+    dest: /run/systemd/system/us3-listen.service.d/zz-lims-php.conf
+    content: "[Service]\nKillMode=process\n"
+    mode: "0644"
+  register: lims_php_listen_dropin
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+    - lims_php_listen_unit.status.KillMode | default('') != 'process'
+
+# ExecStop is "php services.php stop" as the LIMS account. The reload first loads the drop-in.
+- name: Stop the gridctl services through us3-listen
+  ansible.builtin.systemd:
+    name: us3-listen.service
+    state: stopped
+    daemon_reload: true
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+
+- name: Read the gridctl services after stopping us3-listen
+  ansible.builtin.command: php services.php status
+  args:
+    chdir: "{{ lims_php_lims_bin }}"
+  become: true
+  become_user: "{{ lims_php_lims_user }}"
+  register: lims_php_services_after_stop
+  changed_when: false
+  when:
+    - lims_php_changes_php | bool
+    - lims_php_services_running | length > 0
+
+# A daemon started outside the unit (services.php by hand, with the unit inactive) survives the
+# unit's stop; it still has to stop for the upgrade. services-start.yml starts them all through the unit.
+- name: Stop the gridctl services that run outside us3-listen
   ansible.builtin.command: php services.php stop
   args:
     chdir: "{{ lims_php_lims_bin }}"
@@ -154,13 +223,15 @@
   when:
     - lims_php_changes_php | bool
     - lims_php_services_running | length > 0
+    - lims_php_services_after_stop.stdout_lines | select('match', '^\S+\s+\d+\s+running$') | list | length > 0
 
 - name: Report the stopped gridctl services
   ansible.builtin.debug:
     msg: >-
-      stopped the gridctl services ({{ lims_php_services_running | join(', ') }}); they are started again
-      once the upgrade is verified. If this run fails, the next upgrade run starts them, or start them
-      by hand: cd {{ lims_php_lims_bin }} && sudo -u {{ lims_php_lims_user }} php services.php start
+      stopped the gridctl services ({{ lims_php_services_running | join(', ') }}){{
+      ', some of them outside the us3-listen unit' if lims_php_services_stop is not skipped else '' }}; they are
+      started again through the unit once the upgrade is verified. If this run fails, the next upgrade run
+      starts them, or start them by hand as root: systemctl start us3-listen
   when:
     - lims_php_changes_php | bool
     - lims_php_services_running | length > 0
