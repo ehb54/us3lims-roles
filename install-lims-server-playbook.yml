@@ -430,20 +430,30 @@
                    else 'Nothing was changed; the gridctl services were not running and are left stopped.' }}
             when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
 
+          ## dbutils from ultrascan-tickets#1416 on turns the LIMS cron lines off and back on itself, in every
+          ## crontab (uslims_upgrade.php --cron-off and --cron-on); an older one has neither, so its steps keep sed.
+          - name: "Check whether this host's uslims_upgrade.php has --cron-off and --cron-on"
+            ansible.builtin.command:
+              cmd: "grep -q -e '--cron-off' {{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
+            register: lims_upgrade_cron_modes
+            changed_when: false
+            failed_when: false
+            when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
+
           ## In a later task, since it reads the facts above. Printed as a list, one command to a line, with
           ## no backslash in any command: the play's output would escape a backslash and spoil a copy.
           ## Retired-controller names below only catch leftover entries; they are not active services.
-          ## Keep any such entries disabled when restoring the live LIMS cron jobs.
+          ## Keep any such entries disabled when restoring the live LIMS cron jobs: --cron-on does.
           - name: "Compose how to clear what uslims_upgrade.php --check reports"
             ansible.builtin.set_fact:
               lims_preflight_steps:
-                - "Run the following as root on this host, in order, one line at a time.{{ ' Add to the --apply line the option each setting names.' if lims_preflight_inputs else '' }} Comment out any other LIMS line a refusal names in another crontab, and restore it afterwards."
+                - "Run the following as root on this host, in order, one line at a time.{{ ' Add to the --apply line the option each setting names.' if lims_preflight_inputs else '' }}{{ '' if lims_upgrade_cron_modes.rc | default(1) == 0 else ' Comment out any other LIMS line a refusal names in another crontab, and restore it afterwards.' }}"
                 - "systemctl stop us3-listen"
-                - "sed -i -E '/^[^#].*(gridctl(_pro|_dev)?[.]php|cluster_status[.]php|update_notice[.]php|listen[.]php|jobmonitor[.]php|dispatch_heartbeat_check[.]php|uslims_daily_backup[.]php|uslims_daily_rsync[.]php|save-jobstats[.]sh)/s/^/#lims-upgrade#/' /etc/crontab"
-                - "{{ 'mysql -u root -p -e ' ~ (\"GRANT CREATE, ALTER, INDEX ON \" ~ gbl_db_name ~ \".* TO \" ~ gbl_db_user ~ \"@localhost\") | quote if lims_preflight_grant_fails else '' }}"
                 - "cd {{ user_home }}/us3/lims/database/utils"
+                - "{{ 'php uslims_upgrade.php --cron-off --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/^[^#].*(gridctl(_pro|_dev)?[.]php|cluster_status[.]php|update_notice[.]php|listen[.]php|jobmonitor[.]php|dispatch_heartbeat_check[.]php|uslims_daily_backup[.]php|uslims_daily_rsync[.]php|save-jobstats[.]sh)/s/^/#lims-upgrade#/' /etc/crontab\" }}"
+                - "{{ 'mysql -u root -p -e ' ~ (\"GRANT CREATE, ALTER, INDEX ON \" ~ gbl_db_name ~ \".* TO \" ~ gbl_db_user ~ \"@localhost\") | quote if lims_preflight_grant_fails else '' }}"
                 - "php uslims_upgrade.php --apply --www {{ www_base | default('/srv/www/htdocs') }}"
-                - "sed -i -E '/gridctl(_pro|_dev)?[.]php/!s/^#lims-upgrade#//' /etc/crontab"
+                - "{{ 'php uslims_upgrade.php --cron-on --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/gridctl(_pro|_dev)?[.]php/!s/^#lims-upgrade#//' /etc/crontab\" }}"
                 - "systemctl start us3-listen"
                 - "Then rerun this play."
             when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
@@ -611,9 +621,24 @@
       changed_when: false
       failed_when: false
 
+    ## Those marked #lims-upgrade# were turned off for an upgrade; dbutils from ultrascan-tickets#1416 on turns them back on.
+    - name: "Check whether this host's uslims_upgrade.php has --cron-on"
+      ansible.builtin.command:
+        cmd: "grep -q -e '--cron-on' {{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
+      register: lims_upgrade_cron_on
+      changed_when: false
+      failed_when: false
+      when: lims_commented_cron.stdout_lines | default([]) | length > 0
+
     - name: "Name the LIMS cron lines left commented out"
       ansible.builtin.debug:
-        msg: "These LIMS cron lines are off, each after the crontab it is in. Uncomment any you commented out for an upgrade: {{ lims_commented_cron.stdout_lines }}"
+        msg: >-
+          These LIMS cron lines are off, each after the crontab it is in.
+          {{ ('Those marked #lims-upgrade# were turned off for an upgrade: as root in ' ~ user_home
+              ~ '/us3/lims/database/utils, php uslims_upgrade.php --cron-on --apply turns them back on. The others may be off on purpose.')
+             if lims_upgrade_cron_on.rc | default(1) == 0 and (lims_commented_cron.stdout | default('')) is search('#lims-upgrade#')
+             else 'Uncomment any you commented out for an upgrade:' }}
+          {{ lims_commented_cron.stdout_lines }}
       when: lims_commented_cron.stdout_lines | default([]) | length > 0
 
     ## Last, so every other role and post_task has run. An installed host keeps the roles' notes.
