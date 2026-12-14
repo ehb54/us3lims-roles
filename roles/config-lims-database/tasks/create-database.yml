@@ -11,9 +11,9 @@
         login_user: root
         login_password: "{{ root_db_pass }}"
 
-## account_enabled is newer than this role's own people_create.sql used to
+## account_enabled is newer than the newus3 people table used to
 ## be: an existing host provisioned before this column existed never gets
-## people_create.sql re-run (first_install is false for it, and that is
+## newus3.sql re-run (first_install is false for it, and that is
 ## correct -- re-running it would be the DROP TABLE this role's own
 ## comment above warns about), so nothing else ever adds the column there.
 ## Without it, checkuser.php/activate.php's `$row["account_enabled"] != 1`
@@ -21,7 +21,7 @@
 ## that host. ADD COLUMN IF NOT EXISTS is additive and backfills the
 ## DEFAULT for every existing row (verified against a real MariaDB
 ## 10.3.39 instance) -- it is safe to run on every single pass, first
-## install included, once people_create.sql has already created the table
+## install included, once newus3.sql has already created the table
 ## with the column itself.
 - name: Ensure newus3.people has the account_enabled column (hosts that predate it)
   ansible.builtin.command:
@@ -77,13 +77,6 @@
 
 #start table creation process
 
-# us3_notice
-- name: copy over us3_notice table file
-  copy:
-        src: us3_notice.sql
-        dest: /tmp
-  when: first_install
-
 - name: Inject tables for us3_notice
   mysql_db:
         login_unix_socket: /var/lib/mysql/mysql.sock
@@ -92,41 +85,18 @@
         name: us3_notice
         state: import
         login_host: localhost
-        target: /tmp/us3_notice.sql
+        target: "{{ user_home }}/us3/lims/database/sql/us3_notice/us3_notice.sql"
   when: first_install
 
-# newus3user
-- name: Copy over the metadata_create file
-  copy:
-        src: metadata_create.sql
-        dest: /tmp
-  when: first_install
-
-- name: Inject metadata file for newus3
+# newus3: us3_sql owns its schema, cloned at the release's ref by config-lims-us3-user
+- name: Inject the newus3 schema into newus3
   mysql_db:
         login_unix_socket: /var/lib/mysql/mysql.sock
         login_user: root
         login_password: "{{ root_db_pass }}"
         name: newus3
         state: import
-        login_host: localhost
-        target: /tmp/metadata_create.sql
-  when: first_install
-
-- name: Copy over the people_create tables for newus3
-  copy:
-        src: people_create.sql
-        dest: /tmp
-  when: first_install
-
-- name: Inject the people_create file into newus3
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: newus3
-        state: import
-        target: /tmp/people_create.sql
+        target: "{{ user_home }}/us3/lims/database/sql/newus3/newus3.sql"
   when: first_install
 
 # gfac: us3_sql owns its schema, cloned at the release's ref by config-lims-us3-user
@@ -163,21 +133,15 @@
         state: absent
   when: first_install
 
-# global
-- name: Copy over the global file
-  copy:
-        src: global-db.sql
-        dest: /tmp
-  when: first_install
-
-- name: Inject global-db file into uslims3_global
+# uslims3_global: us3_sql owns its schema
+- name: Inject the uslims3_global schema into uslims3_global
   mysql_db:
         login_unix_socket: /var/lib/mysql/mysql.sock
         login_user: root
         login_password: "{{ root_db_pass }}"
         name: uslims3_global
         state: import
-        target: /tmp/global-db.sql
+        target: "{{ user_home }}/us3/lims/database/sql/uslims3_global/global.sql"
   when: first_install
 
 # Ansible's mysql_db does not support a "chdir" option, so need to use the shell
