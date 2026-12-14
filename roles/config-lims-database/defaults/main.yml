@@ -9,6 +9,9 @@ gbl_db_user: "gfac"
 
 lims3_db_user: "lims3_admin"
 
+# The server's default character set file; see tasks/charset-standard.yml for lims_db_charset_standard
+mariadb_charset_cnf: "/etc/my.cnf.d/server-charset.cnf"
+
 server_name: "{{ hostname }}"
 
 sql_ssl_ca: "/etc/my.cnf.d/ssl/ca-cert.pem"
