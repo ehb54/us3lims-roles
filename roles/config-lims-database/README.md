@@ -27,10 +27,10 @@ Variables for the default us3 users and gfac
 
 #### Server character set:
 ```yaml
-lims_db_charset_standard:   # unset by default
+# lims_db_charset_standard: true   # unset by default
 mariadb_charset_cnf: "/etc/my.cnf.d/server-charset.cnf"
 ```
-Sets the server's default character set to utf8mb4 with utf8mb4_unicode_ci, which clients that do not choose one (the LIMS pages) connect with. Unset, it is written on a first install only, and MariaDB is restarted to use it. Set it to true for a site once its databases are converted (restart MariaDB afterwards), and to false to remove it. Do not turn it on for a site whose databases are not yet converted: UTF-8 text they hold in latin1 columns would show garbled.
+Sets the server's default character set to utf8mb4 with utf8mb4_unicode_ci, which clients that do not choose one (the LIMS pages) connect with. Unset, it is written only on a first install of a release whose us3_sql scripts create databases at the standard, and MariaDB is restarted to use it. Set it to true for a site once its databases are converted, and to false to remove it; restart MariaDB afterwards either way. Do not turn it on for a site whose databases are not yet converted: UTF-8 text they hold in latin1 columns would show garbled.
 
 ```
 

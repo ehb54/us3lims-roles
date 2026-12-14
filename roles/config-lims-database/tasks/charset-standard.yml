@@ -1,5 +1,13 @@
 ---
-## Written on a first install or once a site is converted (lims_db_charset_standard true), removed when false.
+## Written on a first install of a release whose scripts set the standard, or when lims_db_charset_standard is true; removed when false.
+
+- name: Check whether this release's us3_sql scripts create databases at the standard
+  ansible.builtin.command:
+    cmd: grep -q "^ALTER DATABASE CHARACTER SET utf8mb4" "{{ user_home }}/us3/lims/database/sql/us3.sql"
+  register: sql_sets_standard
+  changed_when: false
+  failed_when: false
+  check_mode: false
 
 - name: Set the server's default character set and collation to the standard
   ansible.builtin.copy:
@@ -9,7 +17,9 @@
       [mysqld]
       character-set-server = utf8mb4
       collation-server     = utf8mb4_unicode_ci
-  when: lims_db_charset_standard | default(first_install | default(false)) | bool
+  when: >-
+    lims_db_charset_standard | bool if lims_db_charset_standard | default(none) is not none
+    else first_install | default(false) | bool and sql_sets_standard.rc == 0
   register: charset_standard_cnf
 
 - name: Restart MariaDB on a first install so the pages connect with the standard
@@ -22,4 +32,4 @@
   ansible.builtin.file:
     path: "{{ mariadb_charset_cnf }}"
     state: absent
-  when: lims_db_charset_standard is defined and not lims_db_charset_standard | bool
+  when: lims_db_charset_standard | default(none) is not none and not lims_db_charset_standard | bool
