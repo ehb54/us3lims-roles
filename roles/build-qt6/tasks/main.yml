@@ -165,6 +165,40 @@
         path: /opt/qt-everywhere-src-{{ qt_version }}/build
         state: absent
 
+    ## Qt 6.12's qtmultimedia builds its private test library (MultimediaTestLibPrivate) whenever Qt Test
+    ## is built, with QT_BUILD_TESTS off too, and on Linux that compiles udmabuftestutils.cpp, which
+    ## includes <linux/udmabuf.h> (kernel 4.20 headers). EL8's kernel headers (4.18) lack it, so the
+    ## build stopped there. The library only serves Qt's own tests: where the header is missing it is
+    ## left out of the build, the rule ultrascan3's vcpkg triplets apply for the same reason. Every
+    ## module, Qt Multimedia (SOMO) and Qt Test included, is still built; a host with the header, or a
+    ## Qt without this library, is built as before (ultrascan-tickets#1463).
+    - name: Check for linux/udmabuf.h and Qt Multimedia's private test library
+      stat:
+        path: "{{ item }}"
+      loop:
+        - /usr/include/linux/udmabuf.h
+        - /opt/qt-everywhere-src-{{ qt_version }}/qtmultimedia/src/multimediatestlib/udmabuftestutils.cpp
+      register: qt_udmabuf
+
+    - name: Leave Qt Multimedia's private test library out of the build where linux/udmabuf.h is missing
+      replace:
+        path: /opt/qt-everywhere-src-{{ qt_version }}/qtmultimedia/src/CMakeLists.txt
+        regexp: '^if\(QT_FEATURE_testlib AND TARGET Qt::Test\)$'
+        replace: 'if(QT_FEATURE_testlib AND TARGET Qt::Test AND EXISTS "/usr/include/linux/udmabuf.h")'
+      when:
+        - not qt_udmabuf.results[0].stat.exists
+        - qt_udmabuf.results[1].stat.exists
+
+    ## A later Qt whose CMakeLists.txt no longer has that line would fail in the compile, hours in: stop here instead
+    - name: Check that Qt Multimedia's private test library is left out
+      command: grep -q 'udmabuf.h' /opt/qt-everywhere-src-{{ qt_version }}/qtmultimedia/src/CMakeLists.txt
+      register: qt_udmabuf_guard
+      changed_when: false
+      failed_when: qt_udmabuf_guard.rc != 0
+      when:
+        - not qt_udmabuf.results[0].stat.exists
+        - qt_udmabuf.results[1].stat.exists
+
     - name: file existence sanity checkes
       shell:
         cmd: ls {{ item }}

@@ -4,6 +4,14 @@
 # git url ultrascan3 is cloned from, override with -e "us3_repo=..." to build us3_branch from a fork
 us3_repo: "https://github.com/ehb54/ultrascan3.git"
 
+# The gcc-toolset ultrascan3 is built with below EL10: the one Qt and Qwt were built with (gcc_toolset_version,
+# 13 for Qt 6 on EL8 in upgrade-qt-playbook.yml), else 9, as for Qt 5 (ultrascan-tickets#1463)
+us3_gcc_toolset_version: "{{ gcc_toolset_version | default(9) }}"
 # EL10 ships no gcc-toolset-9 (only gcc-toolset-15; system GCC is 14): build with the system GCC there
-us3_gcc_enable: "{{ '' if (ansible_facts['distribution_major_version'] | int) >= 10 else '. /opt/rh/gcc-toolset-9/enable && ' }}"
+us3_gcc_enable: "{{ '' if (ansible_facts['distribution_major_version'] | int) >= 10 else '. /opt/rh/gcc-toolset-' ~ us3_gcc_toolset_version ~ '/enable && ' }}"
 us3_gcc_toolset_modulefile: "{{ ansible_facts['os_family'] in ['RedHat', 'Rocky'] and (ansible_facts['distribution_major_version'] | int) < 10 }}"
+
+# Recompile /opt/ultrascan3 in place, keeping the checkout at its commit, when us or us3_somo does not
+# load every Qt library from /opt/qt-<qt_version>/lib: the OS-upgrade converge (lims_os_upgrade,
+# ultrascan-tickets#1314) and upgrade-qt-playbook.yml's in_place=1 (ultrascan-tickets#1463)
+us3_rebuild_in_place: "{{ lims_os_upgrade | default(false) | bool }}"
