@@ -1,3 +1,5 @@
+{# Each value goes in as its UTF-8 bytes in base64, so no character needs quoting. #}
+{% macro v(x) %}FROM_BASE64('{{ x | string | b64encode }}'){% endmacro %}
 {% for person in admin_users %}
-INSERT INTO `people` (`username`, `fname`, `lname`, `address`, `city`, `state`, `zip`,`country`, `phone`, `email`, `activated`, `organization`, `password`, `userlevel`)  VALUES ('{{ person.user }}', '{{ person.fname }}', '{{ person.lname }}', '{{ person.address }}', '{{ person.city }}', '{{ person.state }}', '{{ person.zip }}' , '{{ person.country }}', '{{ person.phone }}', '{{ person.email }}', '{{ person.activated }}', '{{ person.organization }}', MD5('{{ person.password }}'), '5') ; 
-{% endfor %} 
+INSERT INTO `people` (`username`, `fname`, `lname`, `address`, `city`, `state`, `zip`, `country`, `phone`, `email`, `activated`, `organization`, `password`, `userlevel`) VALUES ({{ v(person.user) }}, {{ v(person.fname) }}, {{ v(person.lname) }}, {{ v(person.address) }}, {{ v(person.city) }}, {{ v(person.state) }}, {{ v(person.zip) }}, {{ v(person.country) }}, {{ v(person.phone) }}, {{ v(person.email) }}, {{ person.activated | int }}, {{ v(person.organization) }}, '{{ person.password | string | hash('md5') }}', 5);
+{% endfor %}

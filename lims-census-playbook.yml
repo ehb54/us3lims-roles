@@ -1,0 +1,120 @@
+---
+# lims-census-playbook.yml
+#
+# Read-only census of the LIMS instance databases: aggregate counts per
+# database (see lims-census/README.md). Run it from the Ansible control host,
+# never on a LIMS host, and always with an explicit -l:
+#
+#   ansible-playbook lims-census-playbook.yml -l <host1>,<host2>
+#
+# The JSON and log for each host land in $HOME/census/<date>/ on the control
+# host (-e census_dir=<dir> to change). A host whose census fails is reported
+# and the others go on.
+#
+# On each host it copies lims-census/lims_census.php and census_rules.json into a
+# private temporary directory owned by us3, runs the census with nice/ionice,
+# fetches the aggregate JSON (counts only) to the control host, and removes the
+# temporary directory whatever happened. It writes nothing to any database:
+# the script sets its session READ ONLY and refuses any statement that is not
+# SELECT or SHOW.
+#
+# Per-host database exclusions go in the inventory as a list, e.g.
+#   census_db_exclude: [ uslims3_SomeCopy ]
+#
+# census_salt is optional. With it, every database also gets a salted name hash,
+# so same-named databases on different hosts can be matched. Use the same salt
+# for every host in one census, and do not store it in a repository.
+
+- name: Read-only LIMS census
+  hosts: all
+  gather_facts: false
+  remote_user: usadmin
+  become: true
+
+  vars:
+    census_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/census"
+    census_src_dir: "{{ playbook_dir }}/lims-census"
+    census_utils_dir: "/home/us3/lims/database/utils"
+    census_salt: ""
+    census_db_exclude: []
+    census_timeout_sec: 43200
+
+  pre_tasks:
+    - name: Require an explicit host list
+      ansible.builtin.assert:
+        that:
+          - ansible_limit is defined
+          - ansible_limit | length > 0
+          - ansible_limit != 'all'
+        fail_msg: "run with -l <hosts>; this playbook never runs against all hosts"
+      run_once: true # noqa: run-once[task]
+      delegate_to: localhost
+      become: false
+
+    - name: Local date
+      ansible.builtin.command: date +%Y-%m-%d
+      register: census_date
+      changed_when: false
+      run_once: true # noqa: run-once[task]
+      delegate_to: localhost
+      become: false
+
+  tasks:
+    - name: Census
+      block:
+        - name: Private temporary directory owned by us3
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: lims_census_
+          become: true
+          become_user: us3
+          register: census_tmp
+
+        - name: Copy the census script and rules
+          ansible.builtin.copy:
+            src: "{{ census_src_dir }}/{{ item }}"
+            dest: "{{ census_tmp.path }}/{{ item }}"
+            mode: "0600"
+          become: true
+          become_user: us3
+          loop:
+            - lims_census.php
+            - census_rules.json
+
+        - name: Run the census (read-only; can take hours on a large host)
+          ansible.builtin.shell:
+            cmd: >-
+              nice -n 19 ionice -c3
+              php {{ census_tmp.path }}/lims_census.php
+              --census {{ census_tmp.path }}/census.json
+              --rules {{ census_tmp.path }}/census_rules.json
+              --utils-dir {{ census_utils_dir }}
+              --host-label {{ inventory_hostname }}
+              {% for db in census_db_exclude %}--db-exclude {{ db }} {% endfor %}
+              2> {{ census_tmp.path }}/census.log
+          environment:
+            USLIMS_CENSUS_SALT: "{{ census_salt }}"
+          become: true
+          become_user: us3
+          async: "{{ census_timeout_sec }}"
+          poll: 60
+          changed_when: false
+
+        - name: Fetch the aggregate census (counts only)
+          ansible.builtin.fetch:
+            src: "{{ census_tmp.path }}/census.json"
+            dest: "{{ census_dir }}/{{ census_date.stdout }}/{{ inventory_hostname }}_census.json"
+            flat: true
+
+        - name: Fetch the run log (database names and timings, no data)
+          ansible.builtin.fetch:
+            src: "{{ census_tmp.path }}/census.log"
+            dest: "{{ census_dir }}/{{ census_date.stdout }}/{{ inventory_hostname }}_census.log"
+            flat: true
+
+      always:
+        - name: Remove the temporary directory
+          ansible.builtin.file:
+            path: "{{ census_tmp.path }}"
+            state: absent
+          when: census_tmp.path is defined

@@ -162,6 +162,11 @@
   vars:
     first_install: "{{ (newus3_already_populated.stdout | default('0')) | trim == '0' }}"
 
+- name: The server's default character set and collation
+  import_tasks: charset-standard.yml
+  vars:
+    first_install: "{{ (newus3_already_populated.stdout | default('0')) | trim == '0' }}"
+
 - name: Create db grants
   import_tasks: create-grants.yml
 

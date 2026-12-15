@@ -6,16 +6,31 @@
     src: "{{ lims_php_services_marker }}"
   register: lims_php_services_marker_read
 
-# In its own session: older gridctl daemons exit on SIGHUP when the play's terminal closes.
-- name: Start the gridctl services
-  ansible.builtin.command: setsid --wait php services.php start
-  args:
-    chdir: "{{ lims_php_lims_bin }}"
-  become: true
-  become_user: "{{ lims_php_lims_user }}"
-  changed_when: true
+# Through the us3-listen unit (ultrascan-tickets#1409), so systemd owns the daemons, not the play's
+# session. A restart when the unit still reads active: its daemons were stopped outside it, by
+# services.php or by an earlier version of this role, and a start would do nothing.
+- name: Read whether us3-listen is active
+  ansible.builtin.systemd:
+    name: us3-listen.service
+  register: lims_php_listen_active
 
-# In a later task, after the session that started them has ended.
+- name: Start the gridctl services through us3-listen
+  ansible.builtin.systemd:
+    name: us3-listen.service
+    state: "{{ 'restarted' if lims_php_listen_active.status.ActiveState | default('') == 'active' else 'started' }}"
+
+# After the start: a restart's stop half still needs KillMode=process.
+- name: Remove the runtime drop-in idle.yml added
+  ansible.builtin.file:
+    path: /run/systemd/system/us3-listen.service.d/zz-lims-php.conf
+    state: absent
+
+# Every time, which costs nothing: the drop-in may have been there before this run.
+- name: Reload systemd without the drop-in
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# What the unit started, read as the LIMS account.
 - name: Read the gridctl services
   ansible.builtin.command: php services.php status
   args:
