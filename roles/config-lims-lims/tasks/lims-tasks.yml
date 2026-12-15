@@ -277,6 +277,18 @@
     path: "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
   register: uslims_upgrade_script
 
+## uslims_upgrade.php reads the host's instance inventory with dbutils' db_config.php account before
+## anything else, and stops without the file (us3lims_dbutils#63). A fresh host has none yet here:
+## install-demo-dbinst and config-lims-backup, later in the play, write it. So write it now, with
+## config-lims-backup's own tasks, only when it is missing (ultrascan-tickets#1464).
+- name: Write dbutils' db_config.php before uslims_upgrade.php when the host has none (a fresh install)
+  ansible.builtin.include_role:
+    name: config-lims-backup
+    tasks_from: db-config.yml
+  when:
+    - uslims_upgrade_script.stat.exists
+    - not lims_os_upgrade | default(false) | bool
+
 ## Stopping the daemon
 ## alone is not enough -- uslims_upgrade.php's idle check separately
 ## refuses on any UNCOMMENTED crontab line matching its own LIMS-job
