@@ -133,6 +133,9 @@
           - at-spi2-atk
           - mariadb-devel
           - libarchive-devel
+        ## ninja-build and some -devel packages are in CodeReady Builder / PowerTools on EL8, which an
+        ## existing Rocky host need not have enabled (ultrascan-tickets#1463)
+        enablerepo: "{{ crb_repo }}"
         state: present
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
