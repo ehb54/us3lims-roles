@@ -453,7 +453,7 @@
                 - "cd {{ user_home }}/us3/lims/database/utils"
                 - "{{ 'php uslims_upgrade.php --cron-off --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/^[^#].*(gridctl(_pro|_dev)?[.]php|cluster_status[.]php|update_notice[.]php|listen[.]php|jobmonitor[.]php|dispatch_heartbeat_check[.]php|uslims_daily_backup[.]php|uslims_daily_rsync[.]php|save-jobstats[.]sh)/s/^/#lims-upgrade#/' /etc/crontab\" }}"
                 - "{{ 'mysql -u root -p -e ' ~ (\"GRANT CREATE, ALTER, INDEX ON \" ~ gbl_db_name ~ \".* TO \" ~ gbl_db_user ~ \"@localhost\") | quote if lims_preflight_grant_fails else '' }}"
-                - "php uslims_upgrade.php --apply --www {{ www_base | default('/srv/www/htdocs') }}"
+                - "php uslims_upgrade.php --apply --www {{ www_base | default('/srv/www/htdocs') }}{{ lims_allow_logins_arg | default('') }}"
                 - "{{ 'php uslims_upgrade.php --cron-on --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/gridctl(_pro|_dev)?[.]php/!s/^#lims-upgrade#//' /etc/crontab\" }}"
                 - "systemctl start us3-listen"
                 - "Then rerun this play."
