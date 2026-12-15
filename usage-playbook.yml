@@ -18,7 +18,7 @@
     - name: summary-info
       shell:
         chdir: /home/us3/lims/database/utils
-        cmd: php uslims_usage.php --summary-info
+        cmd: php uslims_usage.php --summary-info{{ usage_opt }}
       become: yes
       become_user: us3
       register: summaryinfo
@@ -29,13 +29,13 @@
     - name: csv summary report
       shell:
         chdir: /home/us3/lims/database/utils
-        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all 2>&1 > {{ inventory_hostname }}.csv
+        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }} 2>&1 > {{ usage_csv }}
       become: yes
       become_user: us3
 
     - name: fetch csv summary report into {{ usage_dir }}
       fetch:
-        src: /home/us3/lims/database/utils/{{ inventory_hostname }}.csv
+        src: /home/us3/lims/database/utils/{{ usage_csv }}
         dest: "{{ usage_dir }}/"
         flat: yes
 
@@ -49,4 +49,11 @@
     start_year : 2020
     end_year   : 2022
     usage_dir  : "/home/usadmin/usage/{{ ansible_date_time.date }}"
+    ## -e usage_by_cluster=true: report each cluster under the name it was
+    ## recorded with, instead of grouped into sites (uslims_usage.php
+    ## --by-cluster; needs a dbutils that has it), into <host>-by-cluster.csv.
+    ## Off by default: the site report, as before.
+    usage_by_cluster: false
+    usage_opt: "{{ ' --by-cluster' if usage_by_cluster | bool else '' }}"
+    usage_csv: "{{ inventory_hostname }}{{ '-by-cluster' if usage_by_cluster | bool else '' }}.csv"
     
