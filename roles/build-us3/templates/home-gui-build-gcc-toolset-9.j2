@@ -34,11 +34,11 @@ setenv        us3	    $::env(HOME)/ultrascan3
 prepend-path  PATH          $::env(HOME)/ultrascan3/bin:/opt/qt-{{ qt_version }}/bin
 prepend-path  LD_LIBRARY_PATH $::env(HOME)/ultrascan3/lib:/opt/qt-{{ qt_version }}/lib:/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib
 
-# gcc-toolset-9 addendum
-prepend-path    INFOPATH        /opt/rh/gcc-toolset-9/root/usr/share/info
-prepend-path    LD_LIBRARY_PATH /opt/rh/gcc-toolset-9/root/usr/lib64:/opt/rh/gcc-toolset-9/root/usr/lib:/opt/rh/gcc-toolset-9/root/usr/lib64/dyninst:/opt/rh/gcc-toolset-9/root/usr/lib/dyninst
-prepend-path    MANPATH /opt/rh/gcc-toolset-9/root/usr/share/man
-prepend-path    PATH    /opt/rh/gcc-toolset-9/root/usr/bin
-prepend-path    PKG_CONFIG_PATH /opt/rh/gcc-toolset-9/root/usr/lib64/pkgconfig
-setenv          PCP_DIR /opt/rh/gcc-toolset-9/root
+# gcc-toolset-{{ us3_gcc_toolset_version }} addendum
+prepend-path    INFOPATH        /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/share/info
+prepend-path    LD_LIBRARY_PATH /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/lib64:/opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/lib:/opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/lib64/dyninst:/opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/lib/dyninst
+prepend-path    MANPATH /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/share/man
+prepend-path    PATH    /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/bin
+prepend-path    PKG_CONFIG_PATH /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root/usr/lib64/pkgconfig
+setenv          PCP_DIR /opt/rh/gcc-toolset-{{ us3_gcc_toolset_version }}/root
   

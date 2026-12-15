@@ -16,11 +16,11 @@
     creates: "{{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}"
   when: qt_force_rebuild is defined
 
-- name: Install environment-modules, gcc-toolset-9 and mpich RedHat
+- name: Install environment-modules, the gcc-toolset and mpich RedHat
   yum:
     name:
       - environment-modules
-      - "{{ 'gcc-toolset-9' if (ansible_facts['distribution_major_version'] | int) < 10 else 'gcc-c++' }}"
+      - "{{ 'gcc-toolset-' ~ us3_gcc_toolset_version if (ansible_facts['distribution_major_version'] | int) < 10 else 'gcc-c++' }}"
 #      - mpich
 #      - mpich-devel
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
@@ -76,13 +76,14 @@
     path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
   register: us_mpi_installed_details
 
-## ultrascan-tickets#1314: on an OS-upgrade converge (lims_os_upgrade) {{ us3_nodb_path }} is the
+## ultrascan-tickets#1314: on an in-place rebuild (us3_rebuild_in_place: the OS-upgrade converge,
+## lims_os_upgrade, or upgrade-qt-playbook.yml's in_place=1, ultrascan-tickets#1463) {{ us3_nodb_path }} is the
 ## checkout the host already had, recompiled in place and installed into {{ us3_cluster_path }}
 ## as usual: the git task and make-uma's update step leave it alone, and the old build's objects
 ## are removed first. Only when us_mpi_analysis does not already load every Qt library from
 ## /opt/qt-{{ qt_version }}/lib and its MPI library (with the library path mpi.j2 and the mpich
 ## module set), so a rerun after a good rebuild compiles nothing.
-- name: OS-upgrade converge, check whether us_mpi_analysis is built against this MPICH and Qt {{ qt_version }}
+- name: In-place rebuild, check whether us_mpi_analysis is built against this MPICH and Qt {{ qt_version }}
   ansible.builtin.shell: |
     set -o pipefail
     export LD_LIBRARY_PATH={{ us3_cluster_path }}/lib:/opt/qt-{{ qt_version }}/lib:/usr/lib64/mpich/lib
@@ -93,11 +94,11 @@
     executable: /bin/bash
   register: us_mpi_os_upgrade_stale
   changed_when: false
-  when: lims_os_upgrade | default(false) | bool
+  when: us3_rebuild_in_place | bool
 
-- name: Note whether this OS-upgrade converge recompiles us3-nodb
+- name: Note whether this in-place rebuild recompiles us3-nodb
   ansible.builtin.set_fact:
-    us_mpi_os_upgrade_rebuild: "{{ (lims_os_upgrade | default(false) | bool) and (us_mpi_os_upgrade_stale.stdout | default('') | length > 0) }}"
+    us_mpi_os_upgrade_rebuild: "{{ (us3_rebuild_in_place | bool) and (us_mpi_os_upgrade_stale.stdout | default('') | length > 0) }}"
 
 - name: Say why us3-nodb is recompiled
   ansible.builtin.debug:
@@ -165,7 +166,7 @@
        repo: "{{ us3_repo }}"
        version: "{{ us3_branch }}"
        dest: "{{ us3_nodb_path }}"
-       update: "{{ not (lims_os_upgrade | default(false) | bool) }}"   # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+       update: "{{ not (us3_rebuild_in_place | bool) }}"   # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
 
     - name: Create {{ us3_cluster_path }} directories
       file: 
@@ -195,12 +196,12 @@
         - "{{ us3_nodb_path }}/build.stdout"
         - "{{ us3_nodb_path }}/build.stderr"
 
-    - name: make us_mpi_analysis for RedHat using us3_gcc_enable (gcc-toolset-9 on EL8, system GCC on EL10)
+    - name: make us_mpi_analysis for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
       shell:
         chdir: "{{ us3_nodb_path }}"
         cmd: "{{ us3_gcc_enable }}gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr"
-      ## make-uma update is git pull + checkout: not on an OS-upgrade converge (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (lims_os_upgrade | default(false) | bool) else ['update']) + ['build', 'install'] }}"
+      ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
       register: us3_make_uma_rh
       ## each step's result is read by make-uma-check.yml below, which fails the role on a failed one
       failed_when: false
@@ -210,8 +211,8 @@
       shell:
         chdir: "{{ us3_nodb_path }}"
         cmd: gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr
-      ## make-uma update is git pull + checkout: not on an OS-upgrade converge (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (lims_os_upgrade | default(false) | bool) else ['update']) + ['build', 'install'] }}"
+      ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
       when: ansible_facts['os_family'] == "Debian"
       register: us3_make_uma_deb
       failed_when: false
@@ -221,13 +222,16 @@
 
   when: us_mpi_installed_details.stat.exists == false or us_mpi_os_upgrade_rebuild | bool
 
-- name: Check that the in-place rebuild left us_mpi_analysis on neither the old Qt nor the old MPI (OS-upgrade converge)
+- name: Check that the in-place rebuild left us_mpi_analysis on neither the old Qt nor the old MPI (in-place rebuild)
   ansible.builtin.shell: |
     set -o pipefail
     export LD_LIBRARY_PATH={{ us3_cluster_path }}/lib:/opt/qt-{{ qt_version }}/lib:/usr/lib64/mpich/lib
     b={{ us3_cluster_path }}/bin/us_mpi_analysis
     [ -x "$b" ] || { echo "$b: missing"; exit 0; }
-    ldd "$b" | awk -v b="$b" -v q="/opt/qt-{{ qt_version }}/lib/" '/not found/ || (/libQt/ && index($3, q) != 1) { print b ":" $0 }'
+    ## and the libraries make-uma installs next to it (libus_utils)
+    for f in "$b" $(find {{ us3_cluster_path }}/lib -maxdepth 1 -type f -name '*.so*' | sort); do
+      ldd "$f" | awk -v b="$f" -v q="/opt/qt-{{ qt_version }}/lib/" '/not found/ || (/libQt/ && index($3, q) != 1) { print b ":" $0 }'
+    done
   args:
     executable: /bin/bash
   register: us_mpi_os_upgrade_after

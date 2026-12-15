@@ -90,6 +90,42 @@ On EL10 install-vncserver-el10 also installs firefox, with or without the mode: 
 
 The run refuses, before it changes anything, on a host without `global_config.php` or either source tree, and on EL10 for a release before 4.3.0 (not supported there; upgrade the LIMS on the old OS first). Idle the host before the OS upgrade; this run does not check it. See UPGRADE-AND-INSTALL-MODEL.md.
 
+### Qt 5 to Qt 6 without an OS upgrade
+
+`upgrade-qt-playbook.yml` with `-e in_place=1` moves a working EL8 host (Oracle Linux, RHEL or Rocky 8.10) from Qt 5.15 to Qt 6.12 and recompiles UltraScan against it, without upgrading the OS (ultrascan-tickets#1463). The ultrascan3 checkouts, `/opt/ultrascan3` and `~us3/us3-nodb`, stay at their commits with any local changes and are recompiled in place, as the OS-upgrade converge does. Qt 5 and its Qwt stay in `/opt`, so the host can go back.
+
+It needs:
+- LIMS 4.3.0 or later, as both checkouts' `VERSION` files say. SOMO builds with Qt 6 from 4.3.0 on, so the play refuses an older tree; upgrade the LIMS on Qt 5 first.
+- About 70 GB free on the filesystem that holds `/opt` (build-qt6 checks it before building Qt).
+- An idle host: no Slurm jobs and no LIMS work in flight. The play refuses a busy host and stops `us3-listen` while it runs, so no job starts while `us_mpi_analysis` is replaced; it starts it again at the end. Ask the users to close UltraScan.
+- The CodeReady Builder (PowerTools) and EPEL repositories the install enabled, for gcc-toolset-13, gperf and xcb-util-cursor.
+
+The steps, run from the control host in this repository (as for the install play):
+1. On the LIMS host, read the release and the branch both checkouts are on; both must name the same branch:
+   ```
+   cat /opt/ultrascan3/VERSION
+   git -C /opt/ultrascan3 rev-parse --abbrev-ref HEAD
+   sudo -u us3 git -C ~us3/us3-nodb rev-parse --abbrev-ref HEAD
+   grep QTDIR /etc/modulefiles/ultrascan/gui-build
+   ```
+2. Put the host in the `hosts:` line of `upgrade-qt-playbook.yml`.
+3. Without `run=1` the play changes nothing: it prints the OS, Qt, Qwt, MariaDB, OpenSSL, PHP and MPI versions and the free space, and refuses what the run would refuse. Use the branch from step 1, and `-m64` for `-march=native` on a VM where `-march=native` fails:
+   ```
+   ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='BRANCH'" -e "qt_major_version=6.12" -e "qt_version=6.12.0" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true"
+   ```
+4. The same command with `-e "run=1"` added does the upgrade. It takes hours, most of them building Qt:
+   - build-qt6 builds Qt 6.12.0 into `/opt/qt-6.12.0` with gcc-toolset-13, and build-qwt Qwt 6.3.0 into `/opt/qt-6.12.0-qwt-6.3.0`;
+   - build-us3 removes the old build's output from `/opt/ultrascan3` (objects, moc files, qmake's Makefiles and `.qmake.stash` files) and builds UltraScan, SOMO and the manual again with gcc-toolset-13, then checks that every program and library in `/opt/ultrascan3/bin` and `lib` loads Qt 6.12.0 and finds all its libraries;
+   - build-us-mpi does the same for `~us3/us3-nodb`, installs `us_mpi_analysis` into `~us3/cluster`, and runs its MPI, Slurm and analysis tests;
+   - the `ultrascan/gui`, `gui-build`, `home-gui-build`, `mpi` and `mpi-build` modulefiles, `/opt/ultrascan3/bin/us.sh`, `us_somo.sh` and `us_env.sh`, and the users' UltraScan launchers (`/etc/skel` and each `~/.local/share/applications`) name Qt 6.12.0; `gui-build` and `mpi-build`, which `uslims_git_info.php` uses to rebuild `us_mpi_analysis`, load gcc-toolset-13.
+5. From then on, give every later run of the install play or this playbook on that host the same Qt, in its inventory or host_vars: `qt_major_version: "6.12"`, `qt_version: "6.12.0"` and `gcc_toolset_version: 13`. With the Qt 5 defaults, a run writes the modulefiles for Qt 5 again while the programs are built for Qt 6.
+
+To go back to Qt 5, run step 4 with `-e "in_place=1"` and without the three Qt 6 settings: Qt 5.15.19 and its Qwt are still in `/opt`, so nothing but UltraScan is built (with gcc-toolset-9, as before). Once the host stays on Qt 6, `/opt/qt-5.15.19`, `/opt/qt-5.15.19-qwt-6.3.0` and the Qt sources (`/opt/qt-everywhere-src-*`) can be removed by hand. `/opt/qt` still points at Qt 5; nothing in these roles reads it.
+
+A run that stops partway leaves `us3-listen` stopped. Fix what it names and run it again: what is already built and installed is not built again, and the run starts `us3-listen` at its end. In the meantime, `systemctl start us3-listen` starts it.
+
+`in_place` is refused together with `qt_force_rebuild` or `keep_qt`, which move both trees aside and clone new ones instead (the Qt 5 upgrade above). Qt 6 is refused without `in_place`, for a checkout before 4.3.0, and when `us3_branch` is not the branch the checkouts are on (make-uma's update step checks it out). Qt 5 is refused on EL10, which builds Qt 6 only.
+
 
 ### Running it: 
 ```
