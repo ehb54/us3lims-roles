@@ -2,7 +2,9 @@
 # Idles the host for a uslims_upgrade.php call. A busy host (Slurm jobs, or work uslims_jobs.php
 # --busy counts as uslims_upgrade.php's idle check does, or a state that cannot be read) is left
 # running and lims_host_busy is set, with lims_idle_reasons naming why, so the caller skips the
-# call. A host without the us3-listen unit was never put in service and is never busy. Otherwise us3-listen is stopped through systemd, so the unit is inactive and resume.yml or
+# call. A host without the us3-listen unit was never put in service and is never busy; it gets the
+# unit here, neither enabled nor started, because uslims_upgrade.php's idle check needs it. Otherwise
+# us3-listen is stopped through systemd, so the unit is inactive and resume.yml or
 # this role's main tasks start it again. A raw "php services.php stop" left the oneshot unit
 # reported active, and "state: started" then never started the daemons.
 - set_fact:
@@ -115,6 +117,20 @@
     - lims_idle_files.results[0].stat.exists
     - not lims_idle_keep_unit | default(false) | bool
 
+# A fresh host has no unit yet: this role's main tasks install it at the end of the play. But
+# uslims_upgrade.php's idle check fails on a host without it (us3lims_dbutils#70), so install the same
+# unit now, neither enabled nor started. The main tasks then find it in place, and enable and start it
+# (ultrascan-tickets#1466). A host that has the unit is left to the task above.
+- name: Install the us3-listen unit on a host that has none yet (a fresh install), without enabling or starting it
+  ansible.builtin.template:
+    src: "{{ 'us3-listen-4.2.0.service.j2' if lims_pre_430 | default(false) | bool else 'us3-listen.service.j2' }}"
+    dest: /etc/systemd/system/us3-listen.service
+  register: lims_idle_new_unit
+  when:
+    - not lims_host_busy | bool
+    - not lims_idle_files.results[0].stat.exists
+    - not lims_idle_keep_unit | default(false) | bool
+
 - name: Check whether the installed us3-listen unit stops only its daemons
   ansible.builtin.command: grep -q '^KillMode=process' /etc/systemd/system/us3-listen.service
   register: lims_idle_killmode
@@ -149,7 +165,7 @@
 - name: Reload systemd for the new unit
   ansible.builtin.systemd:
     daemon_reload: yes
-  when: lims_idle_unit is changed or lims_idle_dropin is changed
+  when: lims_idle_unit is changed or lims_idle_new_unit is changed or lims_idle_dropin is changed
 
 - name: Check whether us3-listen is active
   ansible.builtin.command: systemctl is-active us3-listen
