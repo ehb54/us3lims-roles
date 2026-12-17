@@ -54,11 +54,12 @@
         that:
           - ansible_limit is defined
           - ansible_limit | length > 0
-          - ansible_limit != 'all'
+          - ansible_limit | regex_findall('[^,:]+') | map('trim') | map('regex_replace', '^[!&]', '')
+            | select('in', [ 'all', '*' ]) | list | length == 0
           - runtime_advisory_action in [ 'enable', 'disable', 'status', 'export', 'remove' ]
           - runtime_advisory_action != 'enable' or runtime_advisory_models | length > 0
         fail_msg: >-
-          run with -l <hosts>; runtime_advisory_action is enable, disable, status, export or remove,
+          run with -l <hosts> (not all or *); runtime_advisory_action is enable, disable, status, export or remove,
           and enable needs -e runtime_advisory_models=<dir on the control host>
       run_once: true # noqa: run-once[task]
       delegate_to: localhost
