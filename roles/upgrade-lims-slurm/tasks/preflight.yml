@@ -33,6 +33,9 @@
   ansible.builtin.set_fact:
     slurm_conf: "{{ slurm_conf_facts.stdout | from_json }}"
 
+- name: check the backfill settings
+  ansible.builtin.include_tasks: backfill-conf.yml
+
 - name: list the jobs in the queue
   ansible.builtin.command: squeue -h -o %i
   register: slurm_queue

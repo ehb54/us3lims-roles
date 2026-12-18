@@ -41,14 +41,19 @@
               {{ slurm_backup_dir | default('(no backup made yet)') }} on every node; to put it back run
               the playbook again with -e slurm_rollback_from={{ slurm_stamp | default('<that directory name>') }}
 
-- name: nothing to do
-  ansible.builtin.debug:
-    msg: "Slurm {{ slurm_installed_ver }} and the requested configuration are current"
+- name: nothing to change
   when:
     - slurm_rollback_from | length == 0
     - not slurm_needs_upgrade | bool
     - not slurm_mem_enforce | bool
     - not slurm_needs_window | bool
+  block:
+    - name: check that the running controller has the backfill settings too
+      ansible.builtin.include_tasks: backfill-live.yml
+
+    - name: nothing to do
+      ansible.builtin.debug:
+        msg: "Slurm {{ slurm_installed_ver }} and the requested configuration are current"
 
 - name: put a backup back
   ansible.builtin.include_tasks: rollback.yml

@@ -6,7 +6,8 @@ A role to configure the Munge & Slurm on the server.
 
 Local LIMS submissions default to 48 hours. The role sets Slurm's backfill
 window to at least 2880 minutes. For longer runs raise both the cluster's
-`maxtime` in LIMS and `slurm_bf_window` in inventory (minutes). On separately
+`maxtime` in LIMS and `slurm_bf_window` in inventory (whole minutes, at most
+Slurm's maximum of 43200). On separately
 managed clusters check `scontrol show config` for `SchedulerType=sched/backfill`
 and a `SchedulerParameters` value of `bf_window` covering the longest request.
 Check a new job with `scontrol show job JOB_ID`. Existing jobs keep their limits.
