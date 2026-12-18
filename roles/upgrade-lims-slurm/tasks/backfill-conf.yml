@@ -1,0 +1,26 @@
+---
+# Refuse backfill settings this role cannot safely raise, before any change.
+
+- name: require a usable slurm_bf_window
+  ansible.builtin.assert:
+    that:
+      - slurm_bf_window | string is match('^[0-9]+$')
+      - slurm_bf_window | int <= 43200
+    fail_msg: "slurm_bf_window={{ slurm_bf_window }} must be whole minutes, at most 43200 (Slurm's maximum)"
+    quiet: true
+
+- name: require the backfill scheduler in slurm.conf
+  ansible.builtin.assert:
+    that:
+      - slurm_conf.scheduler_types | reject('equalto', 'sched/backfill') | list | length == 0
+    fail_msg: >-
+      slurm.conf sets SchedulerType {{ slurm_conf.scheduler_types | join(', ') }}; the LIMS needs
+      sched/backfill. Change it on every node first
+    quiet: true
+
+- name: require unambiguous SchedulerParameters in slurm.conf
+  ansible.builtin.assert:
+    that:
+      - slurm_conf.bf_error | length == 0
+    fail_msg: "cannot read the backfill window in slurm.conf: {{ slurm_conf.bf_error }}. Correct it on every node first"
+    quiet: true

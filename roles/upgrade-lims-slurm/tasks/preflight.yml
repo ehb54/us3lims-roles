@@ -33,6 +33,9 @@
   ansible.builtin.set_fact:
     slurm_conf: "{{ slurm_conf_facts.stdout | from_json }}"
 
+- name: check the backfill settings
+  ansible.builtin.include_tasks: backfill-conf.yml
+
 - name: list the jobs in the queue
   ansible.builtin.command: squeue -h -o %i
   register: slurm_queue
@@ -46,6 +49,7 @@
     slurm_play_nodes: "{{ ansible_play_hosts_all | map('extract', hostvars, 'slurm_node') | list }}"
     slurm_versions: "{{ ansible_play_hosts_all | map('extract', hostvars, 'slurm_installed_ver') | unique | list }}"
     slurm_digests: "{{ ansible_play_hosts_all | map('extract', hostvars, ['slurm_conf', 'digest']) | unique | list }}"
+    slurm_needs_window: "{{ slurm_conf.bf_window | int < ([2880, slurm_bf_window | int] | max) }}"
     slurm_needs_upgrade: "{{ slurm_upgrade | bool and slurm_installed_ver != slurm_ver }}"
     slurm_fresh_state: "{{ slurm_upgrade | bool and slurm_installed_ver != slurm_ver and slurm_installed_ver is version(slurm_state_min_version, '<') }}"
 

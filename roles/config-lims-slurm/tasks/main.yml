@@ -1,4 +1,7 @@
 ---
+- name: check the backfill window setting
+  ansible.builtin.include_tasks: bf-window-check.yml
+
 - name: Get rpm package facts
   package_facts:
     manager: auto
