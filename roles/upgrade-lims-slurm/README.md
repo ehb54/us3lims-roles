@@ -9,6 +9,16 @@ clusters (several nodes, other node names, extra settings) keep their setup.
 Run it with `upgrade-slurm-playbook.yml` against every node of one cluster,
 with no jobs queued or running and the LIMS idle.
 
+## Backfill on existing clusters
+
+Run this play on the Slurm cluster when upgrading LIMS, even if the Slurm
+version stays the same. A missing or short `bf_window` triggers the normal
+backup and restart with an empty queue. The minimum is 2880 minutes for
+the 48-hour LIMS default. Set `slurm_bf_window` higher in inventory for
+longer jobs. The upgrade preserves larger windows, other scheduler parameters
+and job submission plugins. Check `scontrol show config` after the switch.
+See [remote polling and SSH capacity](../config-lims-slurm/README.md#job-limits-and-remote-polling).
+
 ## Inventory
 
 One group per cluster.  The host running slurmctld has `slurm_controller=true`

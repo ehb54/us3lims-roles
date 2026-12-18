@@ -16,6 +16,7 @@
                                       the active line named in "after"[Key],
                                       else append it
         "after":    {"Key": "OtherKey"}
+        "min_bf_window": minutes     raise the backfill window if needed
         "node_realmemory": {"node": MB}   set RealMemory= on the node's line
 
 Keys are matched without regard to case, as Slurm does.  Runs on Python 3.6.
@@ -48,6 +49,31 @@ def active(lines, key):
     return [(i, pat.match(l).group(1)) for i, l in enumerate(lines) if pat.match(l)]
 
 
+def backfill_window(lines, minimum=0):
+    """Report the configured window and optionally raise it in place."""
+    params = active(lines, "SchedulerParameters")
+    if len(params) > 1:
+        raise ValueError("Combine duplicate SchedulerParameters lines before upgrading")
+    if not params:
+        if minimum:
+            lines.append("SchedulerParameters=bf_window=%d" % minimum)
+        return 0
+
+    index, _ = params[0]
+    body, marker, comment = lines[index].partition("#")
+    match = re.search(r"(?<=[=,])\s*bf_window\s*=\s*(\d+)\s*(?=,|$)", body, re.I)
+    current = int(match.group(1)) if match else 0
+    if minimum > current:
+        if match:
+            body = body[:match.start(1)] + str(minimum) + body[match.end(1):]
+        else:
+            end = len(body.rstrip())
+            separator = "" if body[:end].endswith(("=", ",")) else ","
+            body = body[:end] + separator + "bf_window=%d" % minimum + body[end:]
+        lines[index] = body + marker + comment
+    return current
+
+
 def facts(path, may_differ):
     lines, _ = read_lines(path)
     nodes = {}
@@ -65,6 +91,7 @@ def facts(path, may_differ):
     kept = [l for l in lines if not differ.search(l)]
     out = {
         "nodes": nodes,
+        "bf_window": backfill_window(lines),
         "node_ranges": [n for n in nodes if "[" in n or "," in n],
         "taskplugin": first("TaskPlugin"),
         "proctracktype": first("ProctrackType"),
@@ -88,6 +115,9 @@ def edit(src, dst, edits_path):
     for key in edits.get("comment", []):
         pat = key_pattern(key)
         lines = ["#" + l + "  # not used by this Slurm release" if pat.match(l) else l for l in lines]
+
+    if "min_bf_window" in edits:
+        backfill_window(lines, int(edits["min_bf_window"]))
 
     after = edits.get("after", {})
     for key, value in edits.get("set", {}).items():

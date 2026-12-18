@@ -9,10 +9,10 @@
   ansible.builtin.include_tasks: preflight.yml
   when: slurm_rollback_from | length == 0
 
-- name: upgrade and set the memory limits
+- name: apply Slurm package and configuration changes
   when:
     - slurm_rollback_from | length == 0
-    - slurm_needs_upgrade | bool or slurm_mem_enforce | bool
+    - slurm_needs_upgrade | bool or slurm_mem_enforce | bool or slurm_needs_window | bool
   block:
     - name: build slurm_ver
       ansible.builtin.include_tasks: build.yml
@@ -43,11 +43,12 @@
 
 - name: nothing to do
   ansible.builtin.debug:
-    msg: "Slurm {{ slurm_installed_ver }} is slurm_ver and slurm_mem_enforce is off: nothing to do"
+    msg: "Slurm {{ slurm_installed_ver }} and the requested configuration are current"
   when:
     - slurm_rollback_from | length == 0
     - not slurm_needs_upgrade | bool
     - not slurm_mem_enforce | bool
+    - not slurm_needs_window | bool
 
 - name: put a backup back
   ansible.builtin.include_tasks: rollback.yml

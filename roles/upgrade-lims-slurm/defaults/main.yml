@@ -54,3 +54,6 @@ slurm_rollback_from: ""
 
 # Seconds to wait for daemons, nodes and probe jobs
 slurm_wait_seconds: 180
+
+# Minutes. Raise this to cover the longest LIMS job on this cluster.
+slurm_bf_window: 2880
