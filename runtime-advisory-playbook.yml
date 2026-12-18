@@ -14,7 +14,9 @@
 #
 # export fetches records.tsv, outcomes.tsv and manifest.json, the inputs of the
 # paper's readout, to $HOME/runtime-advisory/<date>/<host>/ on the control host
-# (-e runtime_advisory_export_dir=<dir> to change); they stay private. remove turns
+# (-e runtime_advisory_export_dir=<dir> to change); they stay private. Instances are
+# named by labels whose key stays on the host; -e runtime_advisory_export_names=true
+# keeps the database names, for a readout that needs them. remove turns
 # the switch off and removes the models; with runtime_advisory_drop_table it also
 # exports every record into the host's backup directory and then drops the table;
 # the play first fetches an export, as export does. --check runs no export.
@@ -43,6 +45,7 @@
     runtime_advisory_utils_dir: /home/us3/lims/database/utils
     runtime_advisory_families: [ 2DSA, GA, PCSA ]
     runtime_advisory_drop_table: false
+    runtime_advisory_export_names: false
     runtime_advisory_export_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/runtime-advisory"
     runtime_advisory_exporting: >-
       {{ not ansible_check_mode and ( runtime_advisory_action == 'export'
@@ -152,7 +155,9 @@
 
         - name: Export the records
           ansible.builtin.command:
-            argv: [ php, uslims_runtime_advisory.php, --export, "{{ runtime_advisory_stage.path }}/export" ]
+            argv: >-
+              {{ [ 'php', 'uslims_runtime_advisory.php', '--export', runtime_advisory_stage.path ~ '/export' ]
+                 + ( [ '--names' ] if runtime_advisory_export_names | bool else [] ) }}
             chdir: "{{ runtime_advisory_utils_dir }}"
           register: runtime_advisory_export
           changed_when: false
