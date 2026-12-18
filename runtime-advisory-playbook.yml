@@ -56,10 +56,12 @@
           - ansible_limit | length > 0
           - ansible_limit | regex_findall('[^,:]+') | map('trim') | map('regex_replace', '^[!&]', '')
             | select('in', [ 'all', '*' ]) | list | length == 0
+          # a pattern such as '~.*' can still select every host
+          - groups['all'] | length == 1 or ansible_play_hosts_all | length < groups['all'] | length
           - runtime_advisory_action in [ 'enable', 'disable', 'status', 'export', 'remove' ]
           - runtime_advisory_action != 'enable' or runtime_advisory_models | length > 0
         fail_msg: >-
-          run with -l <hosts> (not all or *); runtime_advisory_action is enable, disable, status, export or remove,
+          run with -l <hosts>, which must not select every host in the inventory; runtime_advisory_action is enable, disable, status, export or remove,
           and enable needs -e runtime_advisory_models=<dir on the control host>
       run_once: true # noqa: run-once[task]
       delegate_to: localhost
@@ -185,7 +187,7 @@
             chdir: "{{ runtime_advisory_utils_dir }}"
           register: runtime_advisory_run
           check_mode: false
-          changed_when: runtime_advisory_run.rc == 2 and not ansible_check_mode
+          changed_when: runtime_advisory_run.rc == 2
           failed_when: false
           when: runtime_advisory_action != 'export'
 
