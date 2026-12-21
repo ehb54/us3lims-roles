@@ -38,6 +38,14 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             install(self.archive, digest, self.root)
 
+    def test_server_runtime_requires_named_executables(self):
+        with self.assertRaises(ValueError):
+            install(self.archive, self.pack(), self.root, inspect_only=True, component="desktop")
+        header = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
+        digest = self.pack("bin/us_mpi_analysis", header)
+        self.assertFalse(install(self.archive, digest, self.root, inspect_only=True, component="analysis"))
+        self.assertFalse(self.root.exists())
+
     def test_bad_inputs_leave_no_tree(self):
         self.pack()
         with self.assertRaises(ValueError):

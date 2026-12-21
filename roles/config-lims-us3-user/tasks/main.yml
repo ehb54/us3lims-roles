@@ -12,7 +12,9 @@
       - httpd
       - php
     update_cache: true
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install dependencies Debian
   ansible.builtin.apt:

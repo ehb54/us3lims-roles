@@ -97,6 +97,29 @@ class CompatibilityTests(unittest.TestCase):
                                        "Unsupported installation method", play=play)
             self.check_request(10, dict(inputs, lims_install_demo="typo"), "lims_install_demo", play=play)
 
+    def test_offline_profile_at_both_entry_points(self):
+        names = ["us3_sql", "us3lims_dbutils", "us3lims_gridctl", "us3lims_common", "us3lims_webinfo",
+                 "us3lims_newinst", "us3lims_dbinst"]
+        items = [dict(kind="git_bundle", name=name, commit="a" * 40, path=name + ".bundle") for name in names]
+        items.extend(dict(name=name, kind="runtime_archive", path=name + ".tar") for name in ["desktop", "analysis"])
+        items.append(dict(kind="rpm", name="base", path="base.rpm"))
+        for item in items:
+            item["sha256"] = "b" * 64
+        settings = dict(LIMS43, **QT6, lims_operation="install", lims_packages_channel="nightly",
+                        ansible_facts=dict(os_family="RedHat", distribution_major_version="10",
+                                           distribution="OracleLinux", architecture="x86_64"),
+                        lims_packages_platform=dict(id="ol10", architecture="x86_64", version="4.3.0-dev",
+                                                    qt="6.12.0", qwt="6.3.0"),
+                        lims_packages_artifacts=items, lims_packages_root="/opt/input",
+                        lims_packages_required=["desktop", "analysis"])
+        for play, method in [("site.yml", "bundle"), (LEGACY, "package")]:
+            inputs = dict(settings, lims_install_method=method)
+            self.check_request(10, inputs, play=play)
+            self.check_request(10, dict(inputs, lims_packages_artifacts=items[1:]),
+                               "Supply the matching OL10", play=play)
+        self.check_request(10, dict(settings, lims_install_method="bundle", self_signed="no"),
+                           "Supply the matching OL10")
+
     def test_matrix(self):
         for release in (LIMS42, LIMS43):
             for el in (8, 10):

@@ -10,6 +10,7 @@
 
 # Limit the optional preload to package installation. Never overwrite /etc/environment.
 - name: Install MariaDB and its Python driver
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     enablerepo: "{{ powertools }}"
     name: [mariadb-server, mariadb, python3-PyMySQL]

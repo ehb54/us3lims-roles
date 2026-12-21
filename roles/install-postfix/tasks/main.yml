@@ -6,7 +6,9 @@
     name:
       - sendmail
     state: absent
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install postfix RedHat
   ansible.builtin.yum:
@@ -19,7 +21,9 @@
       - mutt
       - alpine
     state: present
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Remove sendmail Debian
   ansible.builtin.apt:

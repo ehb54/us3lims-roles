@@ -1,5 +1,6 @@
 """Controller regressions. Use production task expressions with synthetic results."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -39,8 +40,37 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_binary_repeat_requires_same_selection(self):
+        state = load("roles/config-lims-lims/tasks/install-state.yml")
+        guard = next(t for t in state if "Refuse implicit" in t["name"])
+        identity = {"version": "4.3.0-dev", "digests": {"desktop": "a" * 64}}
+        checksum = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        exists = {"stat": {"exists": True}}
+        inputs = dict(lims_packages_identity=identity, lims_install_method="bundle",
+                      lims_package_record={"stat": {"exists": True, "checksum": checksum}},
+                      lims_preflight_global_config=exists, uslims_upgrade_preflight_script=exists)
+        check_tasks([guard], inputs)
+        for override in (dict(lims_install_method="source"), dict(lims_packages_identity={"version": "other"}),
+                         dict(lims_package_record={"stat": {"exists": False}})):
+            check_tasks([guard], {**inputs, **override}, expected=2)
+
+    def test_server_uses_single_lock_and_shared_configuration(self):
+        tasks = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        roles = [(t["ansible.builtin.import_role"], t.get("when", "")) for t in tasks if "ansible.builtin.import_role" in t]
+        package_calls = [role["tasks_from"] for role, _ in roles if role["name"] == "lims_packages"]
+        self.assertEqual(package_calls, ["verify-inputs", "install", "activate"])
+        shared = {"config-lims-database", "config-lims-apache", "config-lims-php", "config-lims-lims",
+                  "config-lims-slurm", "config-lims-mpi-runtime", "start-lims-services", "config-lims-backup"}
+        for role, condition in roles:
+            if role["name"] in shared:
+                self.assertNotIn("lims_install_method", condition)
+                shared.discard(role["name"])
+            if role["name"].startswith("build-") and "tasks_from" not in role:
+                self.assertIn("lims_install_method == 'source'", condition)
+        self.assertFalse(shared)
+
     def test_package_selection_requires_matching_platform_and_components(self):
-        tasks = load("roles/lims_packages/tasks/main.yml")[:2]
+        tasks = load("roles/lims_packages/tasks/validate.yml")[:2]
         item = dict(kind="runtime_archive", name="mpi", path="artifacts/mpi.tar", sha256="a" * 64)
         inputs = dict(ansible_facts=dict(distribution="OracleLinux", distribution_major_version="10",
                                          architecture="x86_64"), site_release_version="4.3.0-dev",

@@ -24,6 +24,31 @@
     quiet: true
   when: lims_site_install | default(false) | bool
 
+- name: Inspect the installed binary selection before changing the host
+  ansible.builtin.stat:
+    path: /etc/lims-package-selection.json
+    checksum_algorithm: sha256
+  register: lims_package_record
+
+- name: Refuse implicit method changes or a different binary release
+  ansible.builtin.assert:
+    that:
+      - not lims_package_record.stat.exists or lims_install_method != 'source'
+      - not lims_package_record.stat.exists or lims_package_record.stat.checksum == lims_packages_identity | to_json(sort_keys=true) | hash('sha256')
+      - >-
+        lims_install_method == 'source' or lims_package_record.stat.exists
+        or (not lims_preflight_global_config.stat.exists and not uslims_upgrade_preflight_script.stat.exists)
+    fail_msg: An existing deployment requires the original installation selection. Use a separate migration procedure to change it.
+    quiet: true
+
+- name: Retain the pinned guest selection for recovery and repeat runs
+  ansible.builtin.copy:
+    dest: /etc/lims-package-selection.json
+    content: "{{ lims_packages_identity | to_json(sort_keys=true) }}"
+    mode: "0600"
+    force: false
+  when: lims_install_method != 'source'
+
 - name: "Mark a fresh install as unfinished until a run of this play completes"
   ansible.builtin.copy:
     dest: /etc/lims-fresh-install-pending

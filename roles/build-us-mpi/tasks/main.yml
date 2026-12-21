@@ -46,17 +46,8 @@
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
-- name: Create us-mpi modulefiles directory
-  ansible.builtin.file:
-    path: /etc/modulefiles/ultrascan/
-    mode: "0755"
-    state: directory
-
-- name: Copy over template files for ultrascan/mpi modulefiles
-  ansible.builtin.template:
-    src: mpi.j2
-    dest: /etc/modulefiles/ultrascan/mpi
-    mode: "0644"
+- name: Install the runtime module
+  ansible.builtin.import_tasks: runtime.yml
 
 - name: Copy over template files for ultrascan/mpi-build modulefiles for Debian
   ansible.builtin.template:

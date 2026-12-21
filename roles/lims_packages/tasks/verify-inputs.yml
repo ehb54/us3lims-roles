@@ -1,0 +1,23 @@
+---
+- name: Verify every staged file before installation
+  ansible.builtin.stat:
+    path: "{{ lims_packages_root }}/{{ item.path }}"
+    checksum_algorithm: sha256
+  loop: "{{ lims_packages_artifacts }}"
+  register: lims_packages_bytes
+  failed_when: not lims_packages_bytes.stat.isreg | default(false) or lims_packages_bytes.stat.checksum != item.sha256
+
+- name: Check runtime contents and architecture before the RPM transaction
+  ansible.builtin.script:
+    cmd: "runtime.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} {{ item.name | quote }} --inspect"
+    executable: /usr/bin/python3.12
+  changed_when: false
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
+
+- name: Inspect RPM identity and architecture
+  ansible.builtin.command:
+    argv: [rpm, -qp, --qf, '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}', "{{ lims_packages_root }}/{{ item.path }}"]
+  changed_when: false
+  register: lims_packages_headers
+  failed_when: lims_packages_headers.rc != 0 or not lims_packages_headers.stdout is match('^.+[.](x86_64|noarch)$')
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm') }}"

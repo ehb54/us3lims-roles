@@ -1,0 +1,67 @@
+---
+- name: Select the immutable runtime and application paths
+  ansible.builtin.set_fact:
+    lims_packages_selected: "{{ lims_packages_artifacts | items2dict(key_name='name', value_name='sha256') }}"
+    lims_packages_commits: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle') | items2dict(key_name='name', value_name='commit') }}"
+
+- name: Resolve the dbutils instance clone from the approved local repository only
+  ansible.builtin.set_fact:
+    lims_packages_git_environment:
+      GIT_ALLOW_PROTOCOL: file
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: "url.file:///opt/usiab/repositories/{{ lims_packages_selected.us3lims_dbinst }}/us3lims_dbinst.git.insteadOf"
+      GIT_CONFIG_VALUE_0: https://github.com/ehb54/us3lims_dbinst.git
+      GIT_TERMINAL_PROMPT: "0"
+
+- name: Check required desktop and MPI programs before activation
+  ansible.builtin.stat:
+    path: "/opt/usiab/releases/{{ lims_packages_selected[item.component] }}/bin/{{ item.program }}"
+  loop:
+    - { component: desktop, program: us }
+    - { component: desktop, program: us3_somo }
+    - { component: analysis, program: us_mpi_analysis }
+  register: lims_packages_program
+  failed_when: not lims_packages_program.stat.isreg | default(false) or not lims_packages_program.stat.executable | default(false)
+
+- name: Check the installed platform dependencies
+  ansible.builtin.package_facts:
+    manager: rpm
+
+- name: Require the service stack before configuring the server
+  ansible.builtin.assert:
+    that: lims_packages_services | difference(ansible_facts.packages.keys()) | length == 0
+    fail_msg: "Missing service packages {{ lims_packages_services | difference(ansible_facts.packages.keys()) | join(', ') }}"
+    quiet: true
+  vars:
+    lims_packages_services:
+      - git-core
+      - httpd
+      - mod_ssl
+      - mariadb-server
+      - php-fpm
+      - php-mbstring
+      - munge
+      - slurm
+      - firewalld
+      - postfix
+      - chrony
+      - policycoreutils-python-utils
+
+- name: Activate the desktop without replacing an existing source tree
+  ansible.builtin.file:
+    src: "/opt/usiab/releases/{{ lims_packages_selected.desktop }}"
+    dest: /opt/ultrascan3
+    state: link
+    follow: false
+
+- name: Check runtime library resolution for desktop binaries
+  ansible.builtin.command:
+    argv: [ldd, "/opt/ultrascan3/bin/{{ item }}"]
+  environment:
+    LD_LIBRARY_PATH: "/opt/ultrascan3/lib:/opt/qt-{{ qt_version }}/lib:/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib"
+  loop: [us, us3_somo]
+  register: lims_packages_libraries
+  changed_when: false
+  failed_when: >-
+    lims_packages_libraries.rc != 0 or 'not found' in lims_packages_libraries.stdout
+    or 'libQt6' not in lims_packages_libraries.stdout or 'libQt5' in lims_packages_libraries.stdout

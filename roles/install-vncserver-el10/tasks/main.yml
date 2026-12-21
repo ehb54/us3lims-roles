@@ -13,6 +13,7 @@
     quiet: true
 
 - name: Directory for the TigerVNC RPMs
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.file:
     path: "{{ tigervnc_el10_rpm_dir }}"
     state: directory
@@ -21,6 +22,7 @@
     mode: "0755"
 
 - name: Download the TigerVNC EL10 RPMs (checked by SHA-256)
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.get_url:
     url: "{{ tigervnc_el10_url }}/{{ item.arch }}/{{ item.name }}-{{ tigervnc_el10_version }}-{{ tigervnc_el10_release }}.{{ item.arch }}.rpm/download"
     dest: "{{ tigervnc_el10_rpm_dir }}/{{ item.name }}-{{ tigervnc_el10_version }}-{{ tigervnc_el10_release }}.{{ item.arch }}.rpm"
@@ -43,6 +45,7 @@
 ## local files only: EL10's rpm rejects TigerVNC's signing key (SHA-1
 ## self-signature); the SHA-256 checksums above stand in for it.
 - name: Install TigerVNC from the downloaded RPMs, icewm and fonts
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name: "{{ tigervnc_el10_download.results | map(attribute='dest') | list + vnc_el10_packages }}"
     disable_gpg_check: true

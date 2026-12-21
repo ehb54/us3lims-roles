@@ -1,5 +1,6 @@
 ---
 - name: Install SELinux administration tools
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name: [policycoreutils-python-utils, python3-libselinux, python3-libsemanage]
     state: present

@@ -12,7 +12,7 @@ def digest(stream):
     return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def install(archive, expected, root, inspect_only=False):
+def install(archive, expected, root, inspect_only=False, component=None):
     with archive.open("rb") as source:
         if digest(source) != expected:
             raise ValueError("Runtime digest mismatch")
@@ -23,6 +23,7 @@ def install(archive, expected, root, inspect_only=False):
         existing = target.exists()
         paths = set()
         files = set()
+        required = {"desktop": {"bin/us", "bin/us3_somo"}, "analysis": {"bin/us_mpi_analysis"}}.get(component, set())
         with tarfile.open(fileobj=source) as package:
             for entry in package:
                 path = Path(entry.name)
@@ -37,7 +38,11 @@ def install(archive, expected, root, inspect_only=False):
                     header = stream.read(20)
                 if header.startswith(b"\x7fELF") and (header[4:6] != b"\x02\x01" or header[18:20] != b">\x00"):
                     raise ValueError("Expected an x86_64 ELF file")
+                if entry.mode & 0o111 and header.startswith(b"\x7fELF"):
+                    required.discard(str(path))
                 files.add(path)
+            if required:
+                raise ValueError("Missing required x86_64 executables: " + ", ".join(sorted(required)))
             if not files:
                 raise ValueError("Empty runtime archive")
             if inspect_only and not existing:
@@ -77,5 +82,6 @@ def install(archive, expected, root, inspect_only=False):
 
 
 if __name__ == "__main__":
-    changed = install(Path(sys.argv[1]), sys.argv[2], Path("/opt/usiab/releases"), "--inspect" in sys.argv)
+    changed = install(Path(sys.argv[1]), sys.argv[2], Path("/opt/usiab/releases"),
+                      "--inspect" in sys.argv, sys.argv[3])
     print("installed" if changed else "verified")

@@ -1,5 +1,6 @@
 ---
 - name: Install php related dependencies
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     enablerepo: "{{ powertools }}"
     # PHP 8 (EL9+) has json built in; there is no php-json package
@@ -11,7 +12,9 @@
   ansible.builtin.dnf:
     name: php-mbstring
     state: present
-  when: not lims_pre_430 | default(false) | bool
+  when:
+    - lims_install_method | default('source') == 'source'
+    - not lims_pre_430 | default(false) | bool
 
 # an imagick.so built for another php version exists but does not load
 - name: Check whether PHP can load Imagick
@@ -19,7 +22,7 @@
     php -n -d extension=imagick.so -r "exit(extension_loaded('imagick') ? 0 : 1);"
   register: imagick_module
   changed_when: false
-  failed_when: imagick_module.rc not in [0, 1]
+  failed_when: imagick_module.rc not in [0, 1] or (lims_install_method | default('source') != 'source' and imagick_module.rc != 0)
 
 # umask 022 so a host running Ansible with umask 0027 leaves imagick.so readable to php-fpm
 - name: Install the Imagick extension
@@ -27,7 +30,9 @@
     cmd: umask 022 && /usr/bin/pecl install -f imagick-{{ lims_php_imagick_version | quote }}
     stdin: ""
   changed_when: true
-  when: imagick_module.rc != 0
+  when:
+    - lims_install_method | default('source') == 'source'
+    - imagick_module.rc != 0
 
 ## Default KillMode ("control-group") sends the stop signal to every
 ## process in php-fpm.service's cgroup, not just the workers systemd

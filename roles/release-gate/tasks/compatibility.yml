@@ -3,8 +3,13 @@
 # still compares the full VERSION (including a development suffix) and Git ref.
 - name: Reject unsupported installation methods before downloading source
   ansible.builtin.assert:
-    that: lims_install_method == 'source'
-    fail_msg: Unsupported installation method. This server play currently supports only lims_install_method=source.
+    that:
+      - lims_install_method in ['source', 'package', 'bundle']
+      - >-
+        lims_install_method == 'source' or
+        (lims_packages_artifacts is defined and lims_packages_platform is defined
+         and not lims_os_upgrade | default(false) | bool and not NO_LIMS | default(false) | bool)
+    fail_msg: Unsupported installation method or missing binary manifest. Use source, package or bundle for a new server.
     quiet: true
 
 - name: Validate the optional Demo selection

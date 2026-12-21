@@ -1,0 +1,35 @@
+---
+- name: Install the complete local RPM transaction with repositories disabled
+  ansible.builtin.dnf:
+    name: "{{ lims_packages_headers.results | map(attribute='cmd') | map('last') | list }}"
+    disablerepo: '*'
+    install_weak_deps: false
+    disable_gpg_check: false
+    state: present
+  when: lims_packages_headers.results | length > 0
+
+- name: Verify the installed RPM payload for each selected version
+  ansible.builtin.command:
+    argv: [rpm, --verify, --noscripts, --noconfig, "{{ item.stdout }}"]
+  changed_when: false
+  loop: "{{ lims_packages_headers.results }}"
+  loop_control:
+    label: "{{ item.stdout }}"
+
+- name: Install and verify immutable runtime trees
+  ansible.builtin.script:
+    cmd: "runtime.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} {{ item.name | quote }}"
+    executable: /usr/bin/python3.12
+  register: lims_packages_runtime
+  changed_when: lims_packages_runtime.stdout | trim == 'installed'
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
+
+- name: Prepare the release repositories without network access
+  ansible.builtin.script:
+    cmd: >-
+      component.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} {{ item.name | quote }}
+      {{ site_release | quote }} {{ item.commit }} {{ site_release_version | quote }}
+    executable: /usr/bin/python3.12
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle') }}"
+  register: lims_packages_repository
+  changed_when: lims_packages_repository.stdout | trim == 'installed'

@@ -113,40 +113,78 @@ mode and leave `lims_os_upgrade` false.
    enabled jobs and services and test login and job completion. Remove the
    approval variables. Schedule OS convergence separately.
 
-### Binary package operations
+### Installing an OL10 binary server
 
-The reusable `lims_packages` role accepts a resolved selection on an OL10
-x86_64 guest with Python 3.12, Qt 6 and LIMS 4.3.0. Invoke the role directly
-from a controlled installation play. The source server plays intentionally
-reject binary selections. Use the same role for individual packages and
-files from a previously verified, unpacked distribution.
+Use the same `site.yml` entry point for a new server. The installation method
+selects how files reach the guest. Both binary methods use the same guest
+tasks. The channel describes where the files originated. A nightly channel
+does not change any compatibility or integrity check.
 
-| Input | Meaning |
-| --- | --- |
-| `lims_install_method` | `package` or `bundle` |
+| Input | Guest contract |
+|---|---|
+| `lims_install_method` | `package` for separately staged inputs or `bundle` for the contents of a verified distribution |
 | `lims_packages_channel` | `development`, `nightly` or `release` |
-| `lims_packages_platform` | Manifest target with `id: ol10` and `architecture: x86_64` |
-| `lims_packages_root` | Absolute, root-controlled, immutable guest staging directory without symlinks |
-| `lims_packages_required` | Nonempty list of required component names from the installation profile |
-| `lims_packages_artifacts` | Selected records with unique `name`, relative `path`, approved `sha256` and `kind` of `rpm` or `runtime_archive` |
+| `lims_packages_platform` | `id: ol10`, `architecture: x86_64`, plus `version`, `qt` and `qwt` matching the server profile exactly |
+| `lims_packages_root` | Absolute, immutable, root-controlled guest directory without symlinks |
+| `lims_packages_required` | Names of all guest artifacts required by the approved deployment profile |
+| `lims_packages_artifacts` | List of records with unique `name`, relative `path`, lowercase `sha256` and `kind` from the table below |
 
-Verify the distribution against an independently approved digest before
-staging. Pass only guest packages to this role. Supply the complete RPM
-dependency closure. The transaction disables external repositories and
-checks installed RPM files. Tar runtimes accept regular files and directories
-and install under `/opt/usiab/releases/<sha256>`. Repeated runs verify
-the file set, modes and contents. Activation, configuration and service
-checks must follow before a runtime is usable. An installed tree alone
-does not establish a complete server.
+Supply a complete selection for LIMS 4.3.0 and Qt 6 on OL10 x86_64 with
+Python 3.12, DNF, RPM and enabled targeted SELinux. Supply the site policy
+separately. Select self-signed TLS for offline provisioning. Online ACME
+issuance and OS-only upgrades are excluded from this path.
 
-A complete offline distribution needs one target-specific manifest covering
-the installer, controller dependencies, OS and runtime packages, application,
-database tools and schemas, configuration templates, documentation and
-verification tools. Record source revisions, versions, build IDs, hashes,
-redistribution approval and qualification separately. Keep keys, site policy,
-credentials and data external. Test the exact bytes offline and retain their
-digest for promotion. Never infer release approval from a nightly run.
+### Producing a complete distribution
 
+The release assembler resolves each input once. Record the source commits,
+build numbers, build run IDs, versions, target and hashes in the assembly
+manifest. The following is the input contract for this installer. Availability
+of a build for another OS or architecture does not satisfy it.
+
+| Producer | Guest records and layout |
+|---|---|
+| UltraScan3 OL10 desktop and HPC builds | Two `runtime_archive` tar files named `desktop` and `analysis`. The desktop root contains `bin/us`, `bin/us3_somo` and libraries. The analysis root contains `bin/us_mpi_analysis` and matching libraries. Both require executable x86_64 ELF programs. Normalize upstream layouts during assembly, using regular files and directories only. Record both input and resulting digests. |
+| LIMS component repositories at the stack's resolved revisions | Seven self-contained `git_bundle` records named `us3_sql`, `us3lims_dbutils`, `us3lims_gridctl`, `us3lims_common`, `us3lims_webinfo`, `us3lims_newinst` and `us3lims_dbinst`. Each includes its 40-character `commit`, the selected release branch and a tracked `VERSION`. These are scripts, schemas and templates. No guest compilation occurs. |
+| OL10 repositories and approved platform builds | `rpm` records for the complete runtime dependency set. Include Git, Python bindings, Apache, PHP-FPM and extensions including Imagick, MariaDB, MUNGE, Slurm, environment modules, MPI and math libraries, Qt and Qwt, policy tools, mail, firewall, desktop and VNC dependencies, fonts and enabled site features. |
+
+For each component, use a clean build checkout at the pinned revision and
+export a full branch with `git bundle create component.bundle refs/heads/BRANCH`.
+Check that its tip matches the manifest. A source tarball without release
+metadata cannot substitute for these inputs. Restrict distribution to
+authorized content, including any history carried by Git bundles.
+
+Resolve RPM dependencies on a clean matching base image with the same CPU
+architecture. Freeze the base image digest and the complete RPM list, including
+dependencies already installed on the builder but absent on the target.
+Package Qt and Qwt for the paths used by the shared modules
+(`/opt/qt-<qt>` and `/opt/qt-<qt>-qwt-<qwt>`). Supply a compatible MPI
+module and launcher. Verify redistribution rights before shipping.
+
+For a single offline distribution, include the installer, pinned controller
+environment, roles and collections, guest records, templates, documentation
+and verification tools. Exclude credentials, private keys, site policy and
+customer data. Verify the outer digest independently before extracting to
+the controlled staging directory. Pass the guest subset to the server play.
+Both individual and bundled inputs must be approved outside the guest.
+
+The play verifies local files under the installer lock. It disables external
+RPM repositories, verifies installed non-configuration payloads, activates
+the desktop and analysis trees and checks shared library resolution. Git
+checkouts and the dbutils instance clone use local repositories. The common
+configuration path handles site settings, databases, SELinux, services and
+backups. Component-only callers may invoke `lims_packages` directly for a
+subset, without activating or configuring a server.
+
+Use the legacy server entry point with the same selection for maintenance.
+The guest retains the pinned component identity in
+`/etc/lims-package-selection.json`. A different artifact set or implicit
+switch to source is refused. Recover a failed deployment from its recorded
+selection or restore the snapshot. Never remove the record to force an update.
+
+Qualify the exact assembled bytes on a network-isolated guest, including
+reboot, repeat installation, login and job completion. Retain assembly,
+installation and validation records separately. Promote the same bytes
+after approval. A nightly result alone cannot qualify a release.
 
 ### Server compatibility
 

@@ -20,8 +20,19 @@
 
 - name: Synchronize the selected component
   ansible.builtin.git:
-    repo: "{{ release_gate_repo }}"
+    repo: >-
+      {{ release_gate_repo if lims_install_method | default('source') == 'source'
+         else 'file:///opt/usiab/repositories/' ~ lims_packages_selected[release_gate_label] ~ '/' ~ release_gate_label ~ '.git' }}
     dest: "{{ release_gate_dest }}"
     version: "{{ release_gate_branch }}"
-    update: "{{ not lims_os_upgrade | default(false) | bool }}"
+    update: "{{ lims_install_method | default('source') == 'source' and not lims_os_upgrade | default(false) | bool }}"
     force: "{{ release_gate_force | default(false) | bool }}"
+  environment: "{{ {} if lims_install_method | default('source') == 'source' else {'GIT_ALLOW_PROTOCOL': 'file'} }}"
+
+- name: Require the deployed application revision from the approved manifest
+  ansible.builtin.command:
+    argv: [git, -C, "{{ release_gate_dest }}", rev-parse, HEAD]
+  changed_when: false
+  register: release_gate_installed
+  failed_when: release_gate_installed.rc != 0 or release_gate_installed.stdout != lims_packages_commits[release_gate_label]
+  when: lims_install_method | default('source') != 'source'

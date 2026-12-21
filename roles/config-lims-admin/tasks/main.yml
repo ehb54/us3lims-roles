@@ -73,7 +73,9 @@
   ansible.builtin.yum:
     name: emacs-nox
     state: present
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: "Install emacs-nox via apt"
   ansible.builtin.apt:

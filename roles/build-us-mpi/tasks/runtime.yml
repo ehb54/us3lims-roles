@@ -1,0 +1,12 @@
+---
+- name: Create us-mpi modulefiles directory
+  ansible.builtin.file:
+    path: /etc/modulefiles/ultrascan/
+    mode: "0755"
+    state: directory
+
+- name: Copy over template files for ultrascan/mpi modulefiles
+  ansible.builtin.template:
+    src: mpi.j2
+    dest: /etc/modulefiles/ultrascan/mpi
+    mode: "0644"

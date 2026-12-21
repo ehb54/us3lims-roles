@@ -4,6 +4,7 @@
     manager: auto
 
 - name: Install slurm dependencies
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     enablerepo: "{{ powertools }}"
     name:
@@ -30,7 +31,9 @@
   ansible.builtin.dnf:
     name: dbus-devel
     state: present
-  when: ansible_facts['distribution_major_version'] | int >= 10
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['distribution_major_version'] | int >= 10
 
 - name: Check if munge key already exists
   ansible.builtin.stat:
@@ -54,7 +57,9 @@
 # Build only on hosts without Slurm. Isolate each build so an old RPM
 # or a failed checksum can never supply a package to the install task.
 - name: Build and install Slurm from the selected source
-  when: "'slurm' not in ansible_facts.packages and not ansible_check_mode"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - "'slurm' not in ansible_facts.packages and not ansible_check_mode"
   block:
     - name: Download and verify the selected Slurm archive
       ansible.builtin.get_url:

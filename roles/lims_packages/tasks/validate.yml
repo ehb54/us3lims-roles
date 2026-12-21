@@ -1,0 +1,34 @@
+---
+- name: Require a resolved OL10 package selection
+  ansible.builtin.assert:
+    that:
+      - not ansible_check_mode or ansible_run_tags == ['compatibility']
+      - ansible_facts.distribution == 'OracleLinux' and ansible_facts.distribution_major_version | int == 10
+      - ansible_facts.architecture == 'x86_64'
+      - site_release_version is match('^4[.]3[.]0(-[A-Za-z0-9.-]+)?$')
+      - qt_version is match('^6[.][0-9]+[.][0-9]+$')
+      - lims_install_method in ['package', 'bundle']
+      - lims_packages_channel in ['release', 'nightly', 'development']
+      - lims_packages_platform.id == 'ol10' and lims_packages_platform.architecture == ansible_facts.architecture
+      - lims_packages_root is match('^/[A-Za-z0-9_/-]+$')
+      - lims_packages_artifacts | type_debug == 'list' and lims_packages_artifacts | length > 0
+      - lims_packages_artifacts | map(attribute='name') | unique | length == lims_packages_artifacts | length
+      - lims_packages_artifacts | map(attribute='path') | unique | length == lims_packages_artifacts | length
+      - lims_packages_required | type_debug == 'list' and lims_packages_required | length > 0
+      - lims_packages_required | difference(lims_packages_artifacts | map(attribute='name')) | length == 0
+    quiet: true
+
+- name: Require controlled relative paths and approved digests
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - item.kind != 'git_bundle' or site_release | default('') is match('^[a-zA-Z0-9][a-zA-Z0-9._/-]*$')
+      - item.kind != 'git_bundle' or item.commit is string
+      - item.kind != 'git_bundle' or item.commit | default('') is match('^[a-f0-9]{40}$')
+      - item.kind in ['rpm', 'runtime_archive', 'git_bundle']
+      - item.path is match('^[a-zA-Z0-9_][a-zA-Z0-9._+/-]*$')
+      - "'..' not in item.path.split('/')"
+      - item.sha256 is string and item.sha256 is match('^[0-9a-f]{64}$')
+      - item.kind != 'rpm' or item.path.endswith('.rpm')
+    quiet: true
+  loop: "{{ lims_packages_artifacts }}"

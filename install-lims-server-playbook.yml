@@ -44,6 +44,13 @@
         tasks_from: compatibility
       tags: [always, compatibility]
 
+    - name: Validate the binary server profile
+      ansible.builtin.import_role:
+        name: lims_packages
+        tasks_from: server
+      when: lims_install_method != 'source'
+      tags: [always]
+
     - name: Check optional site data before provisioning
       ansible.builtin.import_role:
         name: install-demo-dbinst
@@ -111,6 +118,12 @@
           ansible.builtin.import_role:
             name: release-gate
             tasks_from: os-upgrade.yml
+        - name: Verify all staged binary inputs before changing the installation
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: verify-inputs
+          when: lims_install_method != 'source'
+
         - name: Recover an interrupted crontab update
           ansible.builtin.import_role:
             name: lims_maintenance
@@ -131,10 +144,23 @@
             - uslims_upgrade_preflight_script.stat.exists
             - not lims_fresh_install_pending.stat.exists
 
+        - name: Install the selected binary distribution under the server reservation
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: install
+          when: lims_install_method != 'source'
+
+        - name: Activate the verified application distribution
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: activate
+          when: lims_install_method != 'source'
+
         - name: Configure package sources after release and upgrade preflight
           ansible.builtin.import_role:
             name: config-lims-repo
             tasks_from: bootstrap
+          when: lims_install_method == 'source'
 
         - name: Disable SELinux for the existing deployment layout
           ansible.posix.selinux:
@@ -146,7 +172,7 @@
           ansible.builtin.yum:
             name: "*"
             state: latest
-          when: ansible_facts['os_family'] == "RedHat"
+          when: lims_install_method == 'source' and ansible_facts['os_family'] == "RedHat"
 
         - name: Install the approved site policy
           ansible.builtin.import_role:
@@ -176,9 +202,18 @@
         - name: Configure package repositories
           ansible.builtin.import_role:
             name: config-lims-repo
+          when: lims_install_method == 'source'
         - name: Prepare the service account and source trees
           ansible.builtin.import_role:
             name: config-lims-us3-user
+        - name: Activate the packaged MPI analysis tree for the service account
+          ansible.builtin.file:
+            src: "/opt/usiab/releases/{{ lims_packages_selected.analysis }}"
+            dest: "{{ user_home }}/us3/cluster"
+            state: link
+            follow: false
+          when: lims_install_method != 'source'
+
         - name: Configure MariaDB
           ansible.builtin.import_role:
             name: config-lims-database
@@ -203,24 +238,38 @@
         - name: Build Qt 5
           ansible.builtin.import_role:
             name: build-qt
-          when: qt_major_version is version('6', '<')
+          when: lims_install_method == 'source' and qt_major_version is version('6', '<')
         - name: Build Qt 6
           ansible.builtin.import_role:
             name: build-qt6
-          when: qt_major_version is version('6', '>=')
+          when: lims_install_method == 'source' and qt_major_version is version('6', '>=')
         - name: Build Qwt
           ansible.builtin.import_role:
             name: build-qwt
+          when: lims_install_method == 'source'
         - name: Build UltraScan
           ansible.builtin.import_role:
             name: build-us3
+          when: lims_install_method == 'source'
         - name: Build MPICH
           ansible.builtin.import_role:
             name: build-mpich
+          when: lims_install_method == 'source'
         - name: Build the analysis executable
           ansible.builtin.import_role:
             name: build-us-mpi
-        - name: Verify the MPI runtime after both builds
+          when: lims_install_method == 'source'
+        - name: Install the packaged desktop environment module
+          ansible.builtin.import_role:
+            name: build-us3
+            tasks_from: runtime
+          when: lims_install_method != 'source'
+        - name: Install the packaged analysis environment module
+          ansible.builtin.import_role:
+            name: build-us-mpi
+            tasks_from: runtime
+          when: lims_install_method != 'source'
+        - name: Verify the selected MPI runtime
           ansible.builtin.import_role:
             name: config-lims-mpi-runtime
           when: not lims_pre_430 | default(false) | bool
@@ -242,9 +291,11 @@
         - name: Install Google fonts
           ansible.builtin.import_role:
             name: install-google-fonts
+          when: lims_install_method == 'source'
         - name: Install Microsoft core fonts
           ansible.builtin.import_role:
             name: install-msttcore-fonts
+          when: lims_install_method == 'source'
         - name: Install the reverse tunnel
           ansible.builtin.import_role:
             name: install-reverse-tunnel-service
@@ -261,6 +312,7 @@
         - name: Prepare dbutils and optionally install the Demo instance
           ansible.builtin.import_role:
             name: install-demo-dbinst
+          environment: "{{ lims_packages_git_environment | default({}) }}"
         - name: Apply site cluster choices to explicitly requested existing instances
           ansible.builtin.include_role:
             name: config-lims-lims
