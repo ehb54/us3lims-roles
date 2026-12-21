@@ -17,13 +17,13 @@
         dest: "{{ us3_nodb_path }}"
 
     - name: Clean code if rebuilding
-      ansible.builtin.shell:
+      ansible.builtin.command:
         chdir: "{{ us3_nodb_path }}/{{ item }}"
         cmd: make clean
+        removes: Makefile
       with_items:
         - utils
         - programs/us_mpi_analysis
-      ignore_errors: true
       when: rebuild_us_mpi is true
 
     - name: Create the cluster installation directories

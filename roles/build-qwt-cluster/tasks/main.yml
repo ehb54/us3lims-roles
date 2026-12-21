@@ -14,6 +14,7 @@
 
     - name: Download qwt-{{ qwt_version }}
       ansible.builtin.get_url:
+        mode: "0644"
         #        url: https://sourceforge.net/project/qwt/files/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2/download
         #        url: https://gigenet.dl.sourceforge.net/project/qwt/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2
         url: https://versaweb.dl.sourceforge.net/project/qwt/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2
@@ -34,9 +35,11 @@
       when: not qwt_src_extracted_details.stat.exists
 
     - name: Extract qwt-{{ qwt_version }}
-      ansible.builtin.command:
-        chdir: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
-        cmd: tar jxf {{ target_dir }}/qwt-{{ qwt_version }}.tar.bz2 --strip-components=1
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "{{ target_dir }}/qwt-{{ qwt_version }}.tar.bz2"
+        dest: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
+        extra_opts: ["--strip-components=1"]
       when: not qwt_src_extracted_details.stat.exists
 
     - name: Configure qwt

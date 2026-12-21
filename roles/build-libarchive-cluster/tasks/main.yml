@@ -16,14 +16,16 @@
 
     - name: Download libarchive-{{ libarchive_vers }}
       ansible.builtin.get_url:
+        mode: "0644"
         url: "https://github.com/libarchive/libarchive/releases/download/v{{ libarchive_vers }}/libarchive-{{ libarchive_vers }}.tar.gz"
         dest: "{{ target_dir }}/libarchive-{{ libarchive_vers }}.tar.gz"
       when: not libarchive_downloaded_details.stat.exists
 
     - name: Extract libarchive-{{ libarchive_vers }}
-      ansible.builtin.command:
-        chdir: "{{ target_dir }}"
-        cmd: tar zxf libarchive-{{ libarchive_vers }}.tar.gz
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "{{ target_dir }}/libarchive-{{ libarchive_vers }}.tar.gz"
+        dest: "{{ target_dir }}"
 
     - name: Configure libarchive-{{ libarchive_vers }}
       ansible.builtin.command:

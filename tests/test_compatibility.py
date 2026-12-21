@@ -18,6 +18,20 @@ LIMS43 = {"site_release": "main", "site_release_version": "4.3.0-dev"}
 
 
 class CompatibilityTests(unittest.TestCase):
+    def test_qt_plays_target_only_explicit_inventory_members(self):
+        with tempfile.TemporaryDirectory() as folder:
+            inventory = Path(folder, "hosts")
+            for play in ("install-qt6-playbook.yml", "upgrade-qt-playbook.yml"):
+                for group in ("", "[qt_targets]\nqt_fixture\n"):
+                    with self.subTest(play=play, group=group):
+                        inventory.write_text("[other]\nother_fixture\n" + group)
+                        output = subprocess.check_output(
+                            ["ansible-playbook", "-i", str(inventory), play, "--list-hosts"],
+                            cwd=ROOT, text=True, timeout=45,
+                        )
+                        self.assertNotIn("other_fixture", output)
+                        self.assertEqual("qt_fixture" in output, bool(group), output)
+
     def check_request(self, el, settings, error=None, play="site.yml", tag="compatibility"):
         host = "lims_servers" if play == "site.yml" else "example-host"
         inputs = {

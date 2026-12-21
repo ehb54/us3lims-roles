@@ -4,5 +4,8 @@
     enablerepo: "{{ powertools }}"
     name: "{{ packages }}"
 
-- name: Install gpref via shell
-  ansible.builtin.shell: dnf --enablerepo={{ powertools }} install gperf -y
+- name: Install gperf
+  ansible.builtin.dnf:
+    enablerepo: "{{ powertools }}"
+    name: gperf
+    state: present

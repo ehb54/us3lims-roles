@@ -14,6 +14,7 @@
 
     - name: Download qt-{{ qt_version }}
       ansible.builtin.get_url:
+        mode: "0644"
         url: https://download.qt.io/archive/qt/{{ qt_major_version }}/{{ qt_version }}/single/qt-everywhere-opensource-src-{{ qt_version }}.tar.xz
         dest: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}.tar.xz"
       when: not qt_src_details.stat.exists
@@ -24,9 +25,10 @@
       register: qt_src_extracted_details
 
     - name: Extract qt-{{ qt_version }}
-      ansible.builtin.command:
-        chdir: "{{ target_dir }}"
-        cmd: tar Jxf qt-everywhere-src-{{ qt_version }}.tar.xz
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}.tar.xz"
+        dest: "{{ target_dir }}"
       when: not qt_src_extracted_details.stat.exists
 
     - name: Replace libs in qmake.conf
@@ -81,23 +83,23 @@
           > {{ target_dir }}/qt-everywhere-src-{{ qt_version }}/install.stdout
           2> {{ target_dir }}/qt-everywhere-src-{{ qt_version }}/install.stderr
 
-    - name: Remove the previous Qt link
-      ansible.builtin.file:
-        path: "{{ target_dir }}/qt"
-        state: absent
-      ignore_errors: true
-
     - name: Link the selected Qt installation
       ansible.builtin.file:
         src: "{{ target_dir }}/qt-{{ qt_version }}"
         dest: "{{ target_dir }}/qt"
         state: link
 
-    - name: Remove the old Qt fonts link
+    - name: Inspect the old Qt fonts link without following it
+      ansible.builtin.stat:
+        path: "{{ target_dir }}/qt-{{ qt_version }}/lib/fonts"
+        follow: false
+      register: qt_fonts
+
+    - name: Remove only a symbolic link at the Qt fonts path
       ansible.builtin.file:
         path: "{{ target_dir }}/qt-{{ qt_version }}/lib/fonts"
         state: absent
-      ignore_errors: true
+      when: qt_fonts.stat.islnk | default(false)
 
     - name: Remove shadow build directory for qt to save disk space
       ansible.builtin.file:

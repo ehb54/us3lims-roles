@@ -14,6 +14,7 @@
 
     - name: Download qt-{{ qt_version }}
       ansible.builtin.get_url:
+        mode: "0644"
         url: https://download.qt.io/archive/qt/{{ qt_major_version }}/{{ qt_version }}/single/qt-everywhere-opensource-src-{{ qt_version }}.tar.xz
         dest: /opt/qt-everywhere-src-{{ qt_version }}.tar.xz
       when: not qt_src_details.stat.exists
@@ -24,9 +25,10 @@
       register: qt_src_extracted_details
 
     - name: Extract qt-{{ qt_version }}
-      ansible.builtin.command:
-        chdir: /opt
-        cmd: tar Jxf qt-everywhere-src-{{ qt_version }}.tar.xz
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "/opt/qt-everywhere-src-{{ qt_version }}.tar.xz"
+        dest: "/opt"
       when: not qt_src_extracted_details.stat.exists
 
     - name: Install yum-builddep for RedHat

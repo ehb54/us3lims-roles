@@ -1,0 +1,46 @@
+---
+# The Qt plays keep their requested versions separate from these installed
+# versions. Leave the mapping to qt_version or qt_version_ref to the caller.
+- name: Read the installed Qt version
+  ansible.builtin.command: >-
+    awk -F- '/QTDIR/ { print $2; exit }' /etc/modulefiles/ultrascan/gui-build
+  register: qtinfo
+  changed_when: false
+  failed_when: qtinfo.rc != 0 or not qtinfo.stdout
+
+- name: Read the installed Qwt version
+  ansible.builtin.command: >-
+    awk -F- '/QWTDIR/ { print $4; exit }' /etc/modulefiles/ultrascan/gui-build
+  register: qwtinfo
+  changed_when: false
+  failed_when: qwtinfo.rc != 0 or not qwtinfo.stdout
+
+- name: Read the MySQL client version if installed
+  ansible.builtin.shell: |
+    if [ -e /bin/mysql ]; then mysql --version; else echo "no /bin/mysql found"; fi
+  register: mysqlinfo
+  changed_when: false
+
+- name: Read the OpenSSL version
+  ansible.builtin.command: openssl version
+  register: opensslinfo
+  changed_when: false
+
+- name: Read the PHP version if installed
+  ansible.builtin.shell: |
+    if [ -e /usr/bin/php ]; then php -v; else echo "no /usr/bin/php found"; fi
+  register: phpinfo
+  changed_when: false
+
+- name: Read the compiler version from the MPICH module if installed
+  ansible.builtin.shell: |
+    module=/etc/modulefiles/mpi/mpich-x86_64
+    if [ -e "$module" ]; then
+      bindir=$(awk '$1 == "prepend-path" && $2 == "PATH" { print $3; exit }' "$module") || exit 1
+      [ -n "$bindir" ] || exit 1
+      "$bindir/mpicc" -v 2>&1
+    else
+      echo "no $module found"
+    fi
+  register: mpiinfo
+  changed_when: false

@@ -51,4 +51,5 @@ if __name__ == "__main__":
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)
     scenario = Path("molecule/default")
     checks = sorted(path for path in scenario.rglob("*.yml") if path.name != "molecule.yml")
+    checks.extend(sorted(Path("tasks").glob("*.yml")))
     subprocess.run(["ansible-lint", "--offline", *production_files(), *checks], check=True)

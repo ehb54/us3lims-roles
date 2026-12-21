@@ -42,30 +42,8 @@
         powertools: "powertools"
       when: ansible_facts['distribution_major_version'] == '8'
 
-    - name: Get qtinfo
-      ansible.builtin.shell: grep QTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $2 }'
-      register: qtinfo
-
-    - name: Get qwtinfo
-      ansible.builtin.shell: grep QWTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $4 }'
-      register: qwtinfo
-
-    - name: Get mysqlversion
-      ansible.builtin.shell: 'if [ -e /bin/mysql ]; then mysql --version ; else echo "no /bin/mysql found"; fi'
-      register: mysqlinfo
-
-    - name: Get opensslversion
-      ansible.builtin.shell: openssl version
-      register: opensslinfo
-
-    - name: Get phpversion
-      ansible.builtin.shell: 'if [ -e /usr/bin/php ]; then php -v ; else echo "no /usr/bin/php found"; fi'
-      register: phpinfo
-
-    - name: Get mpi version
-      ansible.builtin.shell: if [ -e /etc/modulefiles/mpi/mpich-x86_64 ]; then cmd=`egrep 'prepend-path\s+PATH\s+' /etc/modulefiles/mpi/mpich-x86_64 | awk '{
-        print $3 }'` && $cmd/mpicc -v; else echo 'no /etc/modulefiles/mpi/x86_64 found'; fi
-      register: mpiinfo
+    - name: Collect installed software versions
+      ansible.builtin.import_tasks: tasks/installed-versions.yml
 
     - name: Set facts
       ansible.builtin.set_fact:
@@ -87,7 +65,8 @@
           php_version {{ php_version }}
           mpi_version {{ mpi_version }}
     - name: "Check disk space"
-      ansible.builtin.shell: df -h
+      ansible.builtin.command: df -h
+      changed_when: false
       register: dfinfo
     - name: Show disk usage output
       ansible.builtin.debug:
