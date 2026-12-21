@@ -102,6 +102,8 @@ establish release readiness.
 | Services and access | Verify Apache TLS, PHP-FPM, MariaDB, Postfix with a test relay, firewall rules, the selected VNC desktop, listener and cron entries. Check a real login and authorization for the intended cluster set. |
 | Workload | Build the selected Qt, Qwt, UltraScan and MPI versions. Submit a small Slurm job, verify completion and retrieve the expected result. |
 | Maintenance | Rerun the legacy play at the same release. Compare operator edits, grants, user choices, service PIDs and changed tasks. Exercise a busy host, interrupted maintenance and failure recovery on the clone. |
+| EL8 conversion | On an offline 4.2.0 copy, check the dbutils prerequisites, apply with reviewed settings and verify zero outstanding work. Repeat the approved operation and require zero changes. Check tenant counts, restore schedules and verify services. Confirm a competing run leaves the original reservation in place. |
+| Signed RPMs | On OL10 with external dependencies installed, disconnect networking and install the selected signed Slurm RPMs. Repeat with the production `exclude=slurm*` in DNF and require zero changes. Verify the exclusion persists. Substitute an unsigned RPM with a matching digest and require rejection before DNF runs. |
 | Recovery | Restore the backup to a separate target and verify the login, schema state, schedule and job result again. |
 
 Attach sanitized results and unresolved differences to the relevant PR or

@@ -24,6 +24,22 @@
         fail_msg: Select one staged EL8 host, the conversion operation and release. Apply needs a reviewed host@ref and backup identifier.
         quiet: true
 
+    - name: Validate optional site decisions for dbutils
+      ansible.builtin.assert:
+        that:
+          - lims_conversion_settings | default({}) is mapping
+          - lims_conversion_settings | default({}) | difference(['local_cluster', 'single_tenant', 'site_admin_email']) | length == 0
+          - >-
+            lims_conversion_settings.single_tenant is not defined or
+            lims_conversion_settings.single_tenant in ['yes', 'no']
+          - >-
+            lims_conversion_settings.local_cluster is not defined or
+            lims_conversion_settings.local_cluster is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+          - >-
+            lims_conversion_settings.site_admin_email is not defined or
+            lims_conversion_settings.site_admin_email is match('^[^@\s-][^@\s]*@[^@\s]+$')
+        quiet: true
+
     - name: Reserve the host against concurrent installation or conversion
       ansible.builtin.command:
         argv: [mkdir, -m, "0700", /run/lims-install.lock]
@@ -36,7 +52,11 @@
             name: release-gate
             tasks_from: compatibility
 
+        # Legacy sites keep application checkouts under us3. Read Git as
+        # the service account without changing root's global trust settings.
         - name: Check staged component and instance revisions
+          become: true
+          become_user: us3
           ansible.builtin.import_role:
             name: release-gate
             tasks_from: checkouts.yml

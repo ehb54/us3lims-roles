@@ -3,12 +3,14 @@
 - name: Run the requested dbutils conversion step
   ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/database/utils"
-    argv:
-      - php
-      - uslims_upgrade.php
-      - "{{ '--apply' if lims_conversion_step == 'apply' else '--check' }}"
-      - --www
-      - "{{ www_base | default('/srv/www/htdocs') }}"
+    argv: >-
+      {{ ['php', 'uslims_upgrade.php', '--apply' if lims_conversion_step == 'apply' else '--check',
+          '--www', www_base | default('/srv/www/htdocs')]
+         + (['--default-local-cluster', settings.local_cluster] if settings.local_cluster is defined else [])
+         + (['--single-tenant', settings.single_tenant] if settings.single_tenant is defined else [])
+         + (['--site-admin-email', settings.site_admin_email] if settings.site_admin_email is defined else []) }}
+  vars:
+    settings: "{{ lims_conversion_settings | default({}) }}"
   register: lims_maintenance_conversion
   changed_when: lims_conversion_step == 'apply' and lims_maintenance_conversion.stdout is search('changes=0*[1-9]')
   failed_when: false

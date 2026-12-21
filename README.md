@@ -103,6 +103,10 @@ mode and leave `lims_os_upgrade` false.
    `ansible-playbook -i inventory convert.yml --limit HOST -e lims_operation=conversion-check`.
    Inspect the numeric summary and review the detailed `php uslims_upgrade.php --check`
    locally. Resolve open input requests using the documented dbutils options.
+   To pass reviewed decisions to all three steps, set the optional inventory
+   mapping `lims_conversion_settings`. Its only supported keys are
+   `local_cluster`, `single_tenant` (quoted `"yes"` or `"no"`) and
+   `site_admin_email`. Omitted options retain dbutils behavior.
 2. After review set `lims_restore_point` to the backup identifier and
    `lims_conversion_approval` to the exact `inventory_hostname@site_release`.
    Rerun with `-e lims_operation=conversion-apply`. This runs check, apply
@@ -112,6 +116,19 @@ mode and leave `lims_os_upgrade` false.
    restore the entire snapshot. After a clean check, restore only the previously
    enabled jobs and services and test login and job completion. Remove the
    approval variables. Schedule OS convergence separately.
+
+### Using signed Slurm packages during an OL10 source build
+
+For an OL10 x86_64 source install, optionally set `lims_slurm_rpms.root` to
+an absolute root-controlled staging directory and `lims_slurm_rpms.artifacts`
+to a list of RPM records using the fields below. Use a filename without
+directory components for each path. Include `slurm`, `slurm-slurmctld` and
+`slurm-slurmd` matching `slurm_ver`. Preinstall external dependencies and
+establish RPM signing trust on the guest before running the play.
+The installer verifies each digest, signature, package name, version and
+architecture before running DNF with repositories disabled. A failed
+selection stops installation. Omit the mapping to keep the existing Slurm
+source path. Qt and the application still build from source in either case.
 
 ### Installing an OL10 binary server
 

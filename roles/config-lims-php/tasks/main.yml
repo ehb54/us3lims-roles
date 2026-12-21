@@ -115,3 +115,16 @@
     - /var/log/php-fpm/www-error.log
     - /var/log/php-fpm/www-slow.log
   when: not lims_pre_430 | default(false) | bool
+
+# An interrupted play can leave the old socket even when www.conf already matches.
+- name: Detect a PHP pool still using the distribution socket settings
+  ansible.builtin.stat:
+    path: /run/php-fpm/www.sock
+  register: lims_php_socket
+  changed_when: >-
+    not lims_php_socket.stat.issock | default(false) or
+    lims_php_socket.stat.pw_name | default('') != 'us3' or
+    lims_php_socket.stat.gr_name | default('') != 'apache' or
+    lims_php_socket.stat.mode | default('') != '0660'
+  notify: restart php-fpm
+  when: not lims_pre_430 | default(false) | bool

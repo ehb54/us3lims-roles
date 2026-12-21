@@ -133,6 +133,49 @@ class RoleContracts(unittest.TestCase):
                                  expected=expected)
             self.assertNotIn("private diagnostic", result)
 
+    def test_conversion_inputs_are_explicit_and_allowlisted(self):
+        guard = load("convert.yml")[0]["tasks"][1]
+        task = load("roles/lims_maintenance/tasks/conversion.yml")[0]
+        probe = {"ansible.builtin.debug": {"msg": task["ansible.builtin.command"]["argv"]}, "vars": task["vars"]}
+        bare = check_tasks([guard, probe], dict(lims_conversion_step="check"))
+        self.assertNotIn("--single-tenant", bare)
+        settings = dict(single_tenant="no", local_cluster="us3iab-node0", site_admin_email="ops@example.invalid")
+        result = check_tasks([guard, probe], dict(lims_conversion_step="apply", lims_conversion_settings=settings))
+        for value in ["--apply", "--default-local-cluster", "--single-tenant", "--site-admin-email", *settings.values()]:
+            self.assertIn(value, result)
+        for bad in [dict(single_tenant=True), dict(local_cluster="--apply"), dict(site_admin_email="a b"),
+                    dict(accept_host_keys=True)]:
+            check_tasks([guard], dict(lims_conversion_settings=bad), expected=2)
+
+    def test_php_socket_recovery(self):
+        task = next(t for t in load("roles/config-lims-php/tasks/main.yml") if t.get("register") == "lims_php_socket")
+        self.assertEqual(task["notify"], "restart php-fpm")
+        healthy = dict(exists=True, issock=True, pw_name="us3", gr_name="apache", mode="0660")
+        guard = {"ansible.builtin.assert": {"that": ["(" + task["changed_when"] + ") == needs_restart"]}}
+        for changes in [{}, dict(issock=False), dict(mode="0600"), dict(pw_name="root"), dict(gr_name="root"), dict(exists=False)]:
+            stat = changes if "exists" in changes else {**healthy, **changes}
+            check_tasks([guard], dict(lims_php_socket=dict(stat=stat), needs_restart=bool(changes)))
+
+    def test_slurm_selection_matches_installed_profile(self):
+        tasks = load("roles/lims_packages/tasks/slurm.yml")
+        names = ["slurm", "slurm-slurmctld", "slurm-slurmd"]
+        artifacts = [dict(name=n, kind="rpm", path=n + ".rpm", sha256="a" * 64) for n in names]
+        facts = dict(distribution="OracleLinux", distribution_major_version="10", architecture="x86_64")
+        inputs = dict(ansible_facts=facts, lims_packages_root="/stage", lims_packages_artifacts=artifacts)
+        check_tasks(tasks[:2], inputs)
+        for bad in [artifacts[:-1], artifacts + artifacts[:1], artifacts + [dict(artifacts[0], name="other")]]:
+            check_tasks(tasks[:2], dict(inputs, lims_packages_artifacts=bad), expected=2)
+        for version, expected in [("26.05.5", 0), ("26.05.4", 2)]:
+            result = dict(item=artifacts[0], stdout="slurm-" + version + "-1.el10.x86_64")
+            check_tasks([tasks[3]], dict(slurm_ver="26.05.5", lims_packages_headers=dict(results=[result])), expected)
+
+    def test_rpm_signatures_are_required_even_for_a_matching_digest(self):
+        task = next(t for t in load("roles/lims_packages/tasks/verify-inputs.yml") if "lims_packages_signature" == t.get("register"))
+        guard = {"ansible.builtin.assert": {"that": ["not (" + task["failed_when"] + ")"]}}
+        for code, status, expected in [(0, "digests signatures OK", 0), (0, "digests OK", 2),
+                                       (1, "digests signatures OK", 2), (1, "SIGNATURES NOT OK", 2)]:
+            check_tasks([guard], dict(lims_packages_signature=dict(rc=code, stdout="/tmp/test.rpm: " + status)), expected)
+
     def test_conversion_requires_offline_upgrade_approval(self):
         task = load("convert.yml")[0]["tasks"][0]
         inputs = dict(ansible_facts={"os_family": "RedHat", "distribution_major_version": "8"},

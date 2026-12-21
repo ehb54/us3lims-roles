@@ -12,6 +12,17 @@
     fail_msg: Unsupported installation method or missing binary manifest. Use source, package or bundle for a new server.
     quiet: true
 
+- name: Keep separately staged Slurm RPMs limited to OL10 source installs
+  ansible.builtin.assert:
+    that:
+      - lims_install_method == 'source'
+      - ansible_facts.distribution_major_version | int == 10
+      - ansible_facts.distribution == 'OracleLinux' and ansible_facts.architecture == 'x86_64'
+      - lims_slurm_rpms is mapping and lims_slurm_rpms.root is defined and lims_slurm_rpms.artifacts is defined
+    fail_msg: Supply lims_slurm_rpms only for an OL10 x86_64 source installation.
+    quiet: true
+  when: lims_slurm_rpms is defined
+
 - name: Validate the optional Demo selection
   ansible.builtin.assert:
     that: lims_install_demo | string | lower in ['0', '1', 'true', 'false', 'yes', 'no', 'on', 'off']

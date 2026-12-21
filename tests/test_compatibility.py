@@ -95,6 +95,7 @@ class CompatibilityTests(unittest.TestCase):
                 with self.subTest(play=play, method=method):
                     self.check_request(10, dict(inputs, lims_install_method=method),
                                        "Unsupported installation method", play=play)
+            self.check_request(8, dict(inputs, lims_slurm_rpms={}), "Supply lims_slurm_rpms", play=play)
             self.check_request(10, dict(inputs, lims_install_demo="typo"), "lims_install_demo", play=play)
 
     def test_offline_profile_at_both_entry_points(self):
@@ -227,6 +228,9 @@ class CompatibilityTests(unittest.TestCase):
         self.assertLess(state, preflight)
         self.assertLess(preflight, bootstrap)
         self.assertLess(bootstrap, position("name", "Update system"))
+        web = position("ansible.builtin.import_role", {"name": "config-web-hardening"})
+        lims = position("ansible.builtin.import_role", {"name": "config-lims-lims"})
+        self.assertTrue(any(t.get("ansible.builtin.meta") == "flush_handlers" for t in tasks[web + 1:lims]))
 
 
 if __name__ == "__main__":

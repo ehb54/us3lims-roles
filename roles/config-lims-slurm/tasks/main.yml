@@ -54,11 +54,21 @@
   notify:
     - restart munge
 
+- name: Consume an explicitly supplied signed Slurm release
+  ansible.builtin.include_role:
+    name: lims_packages
+    tasks_from: slurm
+  vars:
+    lims_packages_root: "{{ lims_slurm_rpms.root }}"
+    lims_packages_artifacts: "{{ lims_slurm_rpms.artifacts }}"
+  when: lims_slurm_rpms is defined
+
 # Build only on hosts without Slurm. Isolate each build so an old RPM
 # or a failed checksum can never supply a package to the install task.
 - name: Build and install Slurm from the selected source
   when:
     - lims_install_method | default('source') == 'source'
+    - lims_slurm_rpms is undefined
     - "'slurm' not in ansible_facts.packages and not ansible_check_mode"
   block:
     - name: Download and verify the selected Slurm archive

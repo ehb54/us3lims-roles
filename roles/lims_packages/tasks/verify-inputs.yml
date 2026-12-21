@@ -14,6 +14,21 @@
   changed_when: false
   loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
 
+# A digest-only (unsigned) package can also return rc=0 from rpmkeys.
+- name: Require a trusted RPM signature before any transaction
+  ansible.builtin.command:
+    argv: [rpmkeys, --checksig, "{{ lims_packages_root }}/{{ item.path }}"]
+  environment:
+    LC_ALL: C
+  changed_when: false
+  register: lims_packages_signature
+  failed_when: >-
+    lims_packages_signature.rc != 0 or
+    not lims_packages_signature.stdout.endswith(': digests signatures OK')
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Inspect RPM identity and architecture
   ansible.builtin.command:
     argv: [rpm, -qp, --qf, '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}', "{{ lims_packages_root }}/{{ item.path }}"]

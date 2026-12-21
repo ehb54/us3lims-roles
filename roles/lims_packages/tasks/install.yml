@@ -3,6 +3,9 @@
   ansible.builtin.dnf:
     name: "{{ lims_packages_headers.results | map(attribute='cmd') | map('last') | list }}"
     disablerepo: '*'
+    # The Slurm role excludes slurm* from routine system updates. Permit
+    # explicit local releases without changing that persistent policy.
+    disable_excludes: "{{ 'main' if 'slurm' in lims_packages_artifacts | map(attribute='name') else omit }}"
     install_weak_deps: false
     disable_gpg_check: false
     state: present

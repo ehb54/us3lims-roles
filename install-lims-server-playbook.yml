@@ -228,6 +228,9 @@
             name: config-web-hardening
           vars:
             web_hardening_mode: apply
+        - name: Apply web service changes before database updates and long builds
+          ansible.builtin.meta: flush_handlers
+
         - name: Install and configure LIMS
           ansible.builtin.import_role:
             name: config-lims-lims
