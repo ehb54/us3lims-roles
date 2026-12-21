@@ -1,23 +1,23 @@
 ---
-- name: Install dependencies 
-  dnf: 
-    name: 
+- name: Install dependencies
+  ansible.builtin.dnf:
+    name:
       - firewalld
       - firewall-config
-    update_cache: yes
+    update_cache: true
 
-- name: Ensure firewalld is started 
-  service: 
+- name: Ensure firewalld is started
+  ansible.builtin.service:
     name: firewalld
     state: started
   changed_when: false
- 
-- name: Configure firewall rules 
-  firewalld:
-      zone: public
-      service: "{{ item }}"
-      permanent: yes
-      state: enabled
+
+- name: Configure firewall rules
+  ansible.posix.firewalld:
+    zone: public
+    service: "{{ item }}"
+    permanent: true
+    state: enabled
   notify: reload firewalld
   loop:
     - https
@@ -29,15 +29,14 @@
 ## udpport). Without it, firewalld drops the status messages, and a job's status stays
 ## SUBMITTED until it finishes. A cloud host also needs the port in its security group.
 - name: Open the UDP port jobs send their status to (us3-listen)
-  firewalld:
-      zone: public
-      port: "{{ udpport | default(12233) }}/udp"
-      permanent: yes
-      state: enabled
+  ansible.posix.firewalld:
+    zone: public
+    port: "{{ udpport | default(12233) }}/udp"
+    permanent: true
+    state: enabled
   notify: reload firewalld
   when: not NO_LIMS | default(false) | bool
 
 - name: reload firewall
   ansible.builtin.shell:
     cmd: firewall-cmd --reload
-    

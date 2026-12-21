@@ -1,20 +1,20 @@
 ---
 # 1009 was picked just to follow the uid on demeler3
-- set_fact:
+- ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
 - name: install dependencies RedHat
-  dnf:
+  ansible.builtin.dnf:
     name:
       - git
       - httpd
       - php
-    update_cache: yes
+    update_cache: true
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: install dependencies Debian
-  apt:
+  ansible.builtin.apt:
     name:
       - git
       - apache2
@@ -23,31 +23,31 @@
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Create group for us3
-  group:
+  ansible.builtin.group:
     name: us3
     state: present
 
 - name: Create the ultrascan3 user
-  user:
+  ansible.builtin.user:
     name: us3
     comment: ultrascan3 system user
     group: us3
     shell: /bin/bash
     state: present
 
-- set_fact:
+- ansible.builtin.set_fact:
     sql_branch: "{{ site_release }}"
   when: sql_branch is undefined and site_release is defined
 
-- set_fact:
+- ansible.builtin.set_fact:
     utils_branch: "{{ site_release }}"
   when: utils_branch is undefined and site_release is defined
 
 - name: make {{ user_home }}/us3/lims/database/sql safe
-  shell:
+  ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/sql"
 
-- include_role:
+- ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/database/sql"
@@ -55,17 +55,17 @@
     release_gate_branch: "{{ sql_branch }}"
 
 - name: git clone us3_mysql repository
-  git:
-   repo: https://github.com/ehb54/us3_sql.git
-   version: "{{ sql_branch }}"
-   dest: "{{ user_home }}/us3/lims/database/sql"
-   update: "{{ not (lims_os_upgrade | default(false) | bool) }}"   # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+  ansible.builtin.git:
+    repo: https://github.com/ehb54/us3_sql.git
+    version: "{{ sql_branch }}"
+    dest: "{{ user_home }}/us3/lims/database/sql"
+    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
 
 - name: make {{ user_home }}/us3/lims/database/utils safe
-  shell:
+  ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/utils"
 
-- include_role:
+- ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/database/utils"
@@ -73,29 +73,29 @@
     release_gate_branch: "{{ utils_branch }}"
 
 - name: git clone us3lims_dbutils repository
-  git:
-   repo: https://github.com/ehb54/us3lims_dbutils.git
-   version: "{{ utils_branch }}"
-   dest: "{{ user_home }}/us3/lims/database/utils"
-   update: "{{ not (lims_os_upgrade | default(false) | bool) }}"   # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+  ansible.builtin.git:
+    repo: https://github.com/ehb54/us3lims_dbutils.git
+    version: "{{ utils_branch }}"
+    dest: "{{ user_home }}/us3/lims/database/utils"
+    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
 
 - name: Change ownership of us3lims_dbutils
   ansible.builtin.file:
     path: "{{ user_home }}/us3/lims/database/utils"
     state: directory
-    recurse: yes
+    recurse: true
     owner: us3
     group: us3
 
-- set_fact:
+- ansible.builtin.set_fact:
     gridctl_branch: "{{ site_release | default(branch) }}"
   when: gridctl_branch is undefined
 
 - name: make {{ user_home }}/us3/lims/database/utils safe
-  shell:
+  ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/bin"
 
-- include_role:
+- ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/bin"
@@ -103,17 +103,17 @@
     release_gate_branch: "{{ gridctl_branch }}"
 
 - name: git clone gridctl repository to bin
-  git:
-   repo: https://github.com/ehb54/us3lims_gridctl.git
-   version: "{{ gridctl_branch }}"
-   dest: "{{ user_home }}/us3/lims/bin"
-   update: "{{ not (lims_os_upgrade | default(false) | bool) }}"   # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+  ansible.builtin.git:
+    repo: https://github.com/ehb54/us3lims_gridctl.git
+    version: "{{ gridctl_branch }}"
+    dest: "{{ user_home }}/us3/lims/bin"
+    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
 
 - name: Change permissions in gridctl
-  file:
-      path: "{{ user_home }}/us3/lims/bin"
-      state: directory
-      recurse: yes
+  ansible.builtin.file:
+    path: "{{ user_home }}/us3/lims/bin"
+    state: directory
+    recurse: true
   changed_when: false
 
 ## gridctl owns listen-config.php's layout; only this site's values are set here.
@@ -160,8 +160,8 @@
     dest: "{{ user_home }}/us3/lims/bin/listen-config.php"
     owner: us3
     group: us3
-    mode: '0644'
-    validate: '/usr/bin/php -l %s'
+    mode: "0644"
+    validate: "/usr/bin/php -l %s"
   vars:
     php_quote: "'"
     php_escaped_quote: "\\'"
@@ -176,19 +176,18 @@
   when: not listen_config_existed_already.stat.exists
   notify: restart us3-listen
 
-
 - name: Set us3 ownership of us3/lims/bin
-  command:
+  ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/bin"
     cmd: chown -R us3:us3 .
 
 - name: Create us3/etc
-  file:
+  ansible.builtin.file:
     path: "{{ user_home }}/us3/lims/etc"
     state: directory
     owner: us3
     group: us3
 
 - name: Run LIMS related tasks
-  import_tasks: lims-tasks.yml
+  ansible.builtin.import_tasks: lims-tasks.yml
   when: not NO_LIMS | default(false) | bool

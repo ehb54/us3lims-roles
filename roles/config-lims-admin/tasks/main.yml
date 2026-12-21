@@ -1,5 +1,5 @@
 ---
-- set_fact:
+- ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
@@ -56,7 +56,7 @@
     dest: /etc/lims-admin-accounts-pending
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when: lims_admin_fresh | bool
 
 ## The marker is written by install-vncserver instead, not here: this role
@@ -69,13 +69,13 @@
 ## as "not yet provisioned".
 
 - name: "Install emacs-nox via yum"
-  yum:
+  ansible.builtin.yum:
     name: emacs-nox
     state: present
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: "Install emacs-nox via apt"
-  apt:
+  ansible.builtin.apt:
     name: emacs-nox
     state: present
   when: ansible_facts['os_family'] == "Debian"
@@ -90,11 +90,11 @@
   ansible.builtin.getent:
     database: passwd
     key: ehb
-    fail_key: no
+    fail_key: false
   register: lims_admin_ehb_account
 
 - name: "Copy .emacs to ~/ehb"
-  copy:
+  ansible.builtin.copy:
     src: files/dot_emacs
     dest: ~ehb/.emacs
     owner: ehb
@@ -103,14 +103,14 @@
   when: "getent_passwd.ehb is defined and getent_passwd.ehb is not none"
 
 - name: Creates directory
-  file:
+  ansible.builtin.file:
     path: ~ehb/bin
     state: directory
   when: "getent_passwd.ehb is defined and getent_passwd.ehb is not none"
 
 - name: "Copy items to ~ehb/bin"
-  copy:
-    src: 'files/{{ item }}'
+  ansible.builtin.copy:
+    src: "files/{{ item }}"
     dest: "~ehb/bin/{{ item }}"
     owner: root
     group: root

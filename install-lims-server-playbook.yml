@@ -4,354 +4,355 @@
   remote_user: usadmin
 
   pre_tasks:
-# uncomment to get all ansible_facts for target host
-#      - name: Print all available facts
-#        ansible.builtin.debug:
-#          var: ansible_facts
+    # uncomment to get all ansible_facts for target host
+    #      - name: Print all available facts
+    #        ansible.builtin.debug:
+    #          var: ansible_facts
 
-      # ansible_fqdn comes from reverse DNS. On some cloud VMs (e.g. OpenStack) it is the
-      # provider's internal name, not the name clients use, and the roles put hostname into
-      # the Apache vhosts, certbot, postfix and the LIMS configs
-      - name: check that hostname is the host's own name
-        ansible.builtin.assert:
-          that: >-
-            hostname_check_skip | default(false) | bool
-            or hostname != ansible_fqdn
-            or ansible_nodename == ansible_fqdn
-            or '.' not in ansible_nodename
-          fail_msg: >-
-            hostname is {{ hostname }} (ansible_fqdn, from reverse DNS), but this host calls
-            itself {{ ansible_nodename }}. Set hostname in this playbook's vars to the name
-            clients use, e.g. hostname: "{{ ansible_nodename }}", or set
-            hostname_check_skip: true if {{ hostname }} is right.
-          quiet: true
-        tags: [always, hostname-check]
+    # ansible_fqdn comes from reverse DNS. On some cloud VMs (e.g. OpenStack) it is the
+    # provider's internal name, not the name clients use, and the roles put hostname into
+    # the Apache vhosts, certbot, postfix and the LIMS configs
+    - name: check that hostname is the host's own name
+      ansible.builtin.assert:
+        that: >-
+          hostname_check_skip | default(false) | bool
+          or hostname != ansible_fqdn
+          or ansible_nodename == ansible_fqdn
+          or '.' not in ansible_nodename
+        fail_msg: >-
+          hostname is {{ hostname }} (ansible_fqdn, from reverse DNS), but this host calls
+          itself {{ ansible_nodename }}. Set hostname in this playbook's vars to the name
+          clients use, e.g. hostname: "{{ ansible_nodename }}", or set
+          hostname_check_skip: true if {{ hostname }} is right.
+        quiet: true
+      tags: [always, hostname-check]
 
-      ## EL8: run every task with the system python. The python libraries the roles install as rpms
-      ## (python3-PyMySQL, python3-cryptography, ...) belong to platform-python (3.6), but Ansible's
-      ## interpreter discovery picks a newer python3.11/3.12 once one is installed, and build-qt's
-      ## llvm-toolset brings python3.12. A rerun then failed in config-lims-database ("A MySQL module is
-      ## required") and config-lims-apache ("Cannot detect the required Python library cryptography")
-      ## (ultrascan-tickets#1311). An ansible_python_interpreter set in the inventory still wins.
-      - name: use platform-python on EL8
-        ansible.builtin.set_fact:
-          ansible_python_interpreter: /usr/libexec/platform-python
-        when:
-          - ansible_facts['os_family'] == "RedHat"
-          - ansible_facts['distribution_major_version'] | int == 8
-          - ansible_python_interpreter is not defined or ansible_python_interpreter is match('auto')
-        tags: [always]
+    ## EL8: run every task with the system python. The python libraries the roles install as rpms
+    ## (python3-PyMySQL, python3-cryptography, ...) belong to platform-python (3.6), but Ansible's
+    ## interpreter discovery picks a newer python3.11/3.12 once one is installed, and build-qt's
+    ## llvm-toolset brings python3.12. A rerun then failed in config-lims-database ("A MySQL module is
+    ## required") and config-lims-apache ("Cannot detect the required Python library cryptography")
+    ## (ultrascan-tickets#1311). An ansible_python_interpreter set in the inventory still wins.
+    - name: use platform-python on EL8
+      ansible.builtin.set_fact:
+        ansible_python_interpreter: /usr/libexec/platform-python
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+        - ansible_facts['distribution_major_version'] | int == 8
+        - ansible_python_interpreter is not defined or ansible_python_interpreter is match('auto')
+      tags: [always]
 
-      - name: Validate release and toolkit before provisioning
-        ansible.builtin.import_role:
-          name: release-gate
-          tasks_from: compatibility
-        tags: [always, compatibility]
+    - name: Validate release and toolkit before provisioning
+      ansible.builtin.import_role:
+        name: release-gate
+        tasks_from: compatibility
+      tags: [always, compatibility]
 
-      - name: Validate site administrator inputs before provisioning
-        ansible.builtin.import_role:
-          name: config-lims-admin
-          tasks_from: validate.yml
-        when: lims_site_install | default(false) | bool or lims_admin_public_keys is defined
+    - name: Validate site administrator inputs before provisioning
+      ansible.builtin.import_role:
+        name: config-lims-admin
+        tasks_from: validate.yml
+      when: lims_site_install | default(false) | bool or lims_admin_public_keys is defined
 
-      - name: set www_user for Debian
-        set_fact:
-          www_user: "www-data"
-        when: ansible_os_family == "Debian"
+    - name: set www_user for Debian
+      ansible.builtin.set_fact:
+        www_user: "www-data"
+      when: ansible_os_family == "Debian"
 
-      - name:  set www_user for RedHat
-        set_fact:
-          www_user: "apache"
-        when: ansible_os_family == "RedHat"
+    - name: set www_user for RedHat
+      ansible.builtin.set_fact:
+        www_user: "apache"
+      when: ansible_os_family == "RedHat"
 
-      - name: set user_home
-        set_fact:
-          user_home: "/home"
-        when: user_home is undefined
+    - name: set user_home
+      ansible.builtin.set_fact:
+        user_home: "/home"
+      when: user_home is undefined
 
-      ## A snapshot still here means a run died while the host was idled, with the
-      ## LIMS cron lines commented out; restore it before checking the deployed trees or idling services again.
-      - name: "Check for a crontab snapshot left by a run that died while the host was idled"
-        ansible.builtin.stat:
-          path: "{{ item }}"
-        loop:
-          - /etc/crontab.pre-upgrade-preflight
-          - /etc/crontab.pre-upgrade-idle
-          - /etc/crontab.pre-upgrade-idle-demo
-        register: lims_leftover_crontab
+    ## A snapshot still here means a run died while the host was idled, with the
+    ## LIMS cron lines commented out; restore it before checking the deployed trees or idling services again.
+    - name: "Check for a crontab snapshot left by a run that died while the host was idled"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/crontab.pre-upgrade-preflight
+        - /etc/crontab.pre-upgrade-idle
+        - /etc/crontab.pre-upgrade-idle-demo
+      register: lims_leftover_crontab
 
-      - name: Require maintenance recovery before a new installation
-        ansible.builtin.assert:
-          that:
-              - lims_leftover_crontab.results | selectattr('stat.exists') | list | length == 0
-          fail_msg: A previous run left a crontab snapshot. Recover that installation first.
-          quiet: true
-        when: lims_site_install | default(false) | bool
+    - name: Require maintenance recovery before a new installation
+      ansible.builtin.assert:
+        that:
+          - lims_leftover_crontab.results | selectattr('stat.exists') | list | length == 0
+        fail_msg: A previous run left a crontab snapshot. Recover that installation first.
+        quiet: true
+      when: lims_site_install | default(false) | bool
 
-      - name: "Restore /etc/crontab from the leftover snapshot"
-        ansible.builtin.copy:
-          src: "{{ item.item }}"
-          dest: /etc/crontab
-          remote_src: yes
-          mode: preserve
-        loop: "{{ lims_leftover_crontab.results | selectattr('stat.exists') | list }}"
-        loop_control:
-          label: "{{ item.item }}"
+    - name: "Restore /etc/crontab from the leftover snapshot"
+      ansible.builtin.copy:
+        src: "{{ item.item }}"
+        dest: /etc/crontab
+        remote_src: true
+        mode: preserve
+      loop: "{{ lims_leftover_crontab.results | selectattr('stat.exists') | list }}"
+      loop_control:
+        label: "{{ item.item }}"
 
-      - name: "Remove the leftover crontab snapshot"
-        ansible.builtin.file:
-          path: "{{ item.item }}"
-          state: absent
-        loop: "{{ lims_leftover_crontab.results | selectattr('stat.exists') | list }}"
-        loop_control:
-          label: "{{ item.item }}"
+    - name: "Remove the leftover crontab snapshot"
+      ansible.builtin.file:
+        path: "{{ item.item }}"
+        state: absent
+      loop: "{{ lims_leftover_crontab.results | selectattr('stat.exists') | list }}"
+      loop_control:
+        label: "{{ item.item }}"
 
-      ## Every 4.3.0-specific task, role and template line is skipped for an older release, so a
-      ## run on a 4.2.0 host changes nothing and a 4.2.0 install gets 4.2.0's configuration.
-      - name: "Note whether this site runs a release before 4.3.0"
-        ansible.builtin.set_fact:
-          lims_pre_430: "{{ site_release_version is defined and (site_release_version | string) is version('4.3.0', '<') }}"
+    ## Every 4.3.0-specific task, role and template line is skipped for an older release, so a
+    ## run on a 4.2.0 host changes nothing and a 4.2.0 install gets 4.2.0's configuration.
+    - name: "Note whether this site runs a release before 4.3.0"
+      ansible.builtin.set_fact:
+        lims_pre_430: "{{ site_release_version is defined and (site_release_version | string) is version('4.3.0', '<') }}"
 
-      ## The existing checkouts against site_release/site_release_version, read-only, before the
-      ## preflight below idles the host or replaces its us3-listen unit: a mismatched release must
-      ## stop before anything changes. The roles repeat the check in front of each pull.
-      - name: "release-gate: check the existing checkouts before anything changes"
-        ansible.builtin.include_role:
-          name: release-gate
-        vars:
-          release_gate_dest: "{{ item.dest }}"
-          release_gate_label: "{{ item.label }}"
-          release_gate_version_only: "{{ item.version_only | default(false) }}"
+    ## The existing checkouts against site_release/site_release_version, read-only, before the
+    ## preflight below idles the host or replaces its us3-listen unit: a mismatched release must
+    ## stop before anything changes. The roles repeat the check in front of each pull.
+    - name: "release-gate: check the existing checkouts before anything changes"
+      ansible.builtin.include_role:
+        name: release-gate
+      vars:
+        release_gate_dest: "{{ item.dest }}"
+        release_gate_label: "{{ item.label }}"
+        release_gate_version_only: "{{ item.version_only | default(false) }}"
         ## Every checkout the play later pulls: the web ones' paths come from role defaults, not loaded yet here.
-        loop:
-          - { dest: "{{ user_home }}/us3/lims/database/sql", label: us3_sql }
-          - { dest: "{{ user_home }}/us3/lims/database/utils", label: us3lims_dbutils }
-          - { dest: "{{ user_home }}/us3/lims/bin", label: us3lims_gridctl }
-          - { dest: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}", label: us3lims_common }
-          - { dest: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}", label: us3lims_webinfo }
-          - { dest: "{{ www_newlims | default((www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3')) ~ '/uslims3_newlims') }}", label: us3lims_newinst }
-        when: site_release is defined and not NO_LIMS | default(false) | bool
+      loop:
+        - { dest: "{{ user_home }}/us3/lims/database/sql", label: us3_sql }
+        - { dest: "{{ user_home }}/us3/lims/database/utils", label: us3lims_dbutils }
+        - { dest: "{{ user_home }}/us3/lims/bin", label: us3lims_gridctl }
+        - { dest: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}", label: us3lims_common }
+        - { dest: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}", label: us3lims_webinfo }
+        - dest: "{{ www_newlims | default((www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3')) ~ '/uslims3_newlims') }}"
+          label: us3lims_newinst
+      when: site_release is defined and not NO_LIMS | default(false) | bool
 
-      ## Instance checkouts (the Demo and every other uslims3_* docroot) are cloned on dbinst's
-      ## default branch, which no role moves; as uslims_upgrade.php step 0, the same release or newer passes.
-      - name: "release-gate: find the instance checkouts"
-        ansible.builtin.find:
-          paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
-          patterns: "uslims3_*"
-          excludes: "uslims3_newlims"
-          file_type: directory
-        register: release_gate_instances
-        when: site_release is defined and not NO_LIMS | default(false) | bool
+    ## Instance checkouts (the Demo and every other uslims3_* docroot) are cloned on dbinst's
+    ## default branch, which no role moves; as uslims_upgrade.php step 0, the same release or newer passes.
+    - name: "release-gate: find the instance checkouts"
+      ansible.builtin.find:
+        paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
+        patterns: "uslims3_*"
+        excludes: "uslims3_newlims"
+        file_type: directory
+      register: release_gate_instances
+      when: site_release is defined and not NO_LIMS | default(false) | bool
 
-      - name: "release-gate: check every instance checkout before anything changes"
-        ansible.builtin.include_role:
-          name: release-gate
-        vars:
-          release_gate_dest: "{{ item.path }}"
-          release_gate_label: "us3lims_dbinst ({{ item.path | basename }})"
-          release_gate_version_only: true
-          release_gate_at_least: true
-        loop: "{{ release_gate_instances.files | default([]) }}"
-        loop_control:
-          label: "{{ item.path }}"
-        when: site_release is defined and not NO_LIMS | default(false) | bool
+    - name: "release-gate: check every instance checkout before anything changes"
+      ansible.builtin.include_role:
+        name: release-gate
+      vars:
+        release_gate_dest: "{{ item.path }}"
+        release_gate_label: "us3lims_dbinst ({{ item.path | basename }})"
+        release_gate_version_only: true
+        release_gate_at_least: true
+      loop: "{{ release_gate_instances.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: site_release is defined and not NO_LIMS | default(false) | bool
 
-      ## site_release and VERSION (release-gate, above and its own task
-      ## file) only say which CODE release is declared and checked out --
-      ## neither says whether that release's own config/data migration
-      ## (uslims_upgrade.php --apply) ever actually completed on this
-      ## host. uslims_upgrade.php itself already is the one place that
-      ## knows: --check reports a FAIL for every step (idle, listen-
-      ## config, global_config, host keys, breaker/ssh-control/elog, CSP/
-      ## common-alias, submission sizing, people_audit UTC) that is not
-      ## actually satisfied, and exits non-zero only when at least one
-      ## did -- "the upgrade's state", read directly, with no new
-      ## release-to-state mapping invented. Checked here, in pre_tasks,
-      ## before any role touches a checkout -- so a drifted host is
-      ## caught before this run makes it worse by pulling it further
-      ## ahead on code while its data/config stays behind. Only when a
-      ## dbutils checkout already exists: a fresh install has nothing to
-      ## check yet, and gets none of this, same as release-gate itself.
-      - name: "Check whether uslims_upgrade.php exists yet (an older or fresh host may not have it)"
-        ansible.builtin.stat:
-          path: "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
-        register: uslims_upgrade_preflight_script
-        when: site_release is defined
+    ## site_release and VERSION (release-gate, above and its own task
+    ## file) only say which CODE release is declared and checked out --
+    ## neither says whether that release's own config/data migration
+    ## (uslims_upgrade.php --apply) ever actually completed on this
+    ## host. uslims_upgrade.php itself already is the one place that
+    ## knows: --check reports a FAIL for every step (idle, listen-
+    ## config, global_config, host keys, breaker/ssh-control/elog, CSP/
+    ## common-alias, submission sizing, people_audit UTC) that is not
+    ## actually satisfied, and exits non-zero only when at least one
+    ## did -- "the upgrade's state", read directly, with no new
+    ## release-to-state mapping invented. Checked here, in pre_tasks,
+    ## before any role touches a checkout -- so a drifted host is
+    ## caught before this run makes it worse by pulling it further
+    ## ahead on code while its data/config stays behind. Only when a
+    ## dbutils checkout already exists: a fresh install has nothing to
+    ## check yet, and gets none of this, same as release-gate itself.
+    - name: "Check whether uslims_upgrade.php exists yet (an older or fresh host may not have it)"
+      ansible.builtin.stat:
+        path: "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
+      register: uslims_upgrade_preflight_script
+      when: site_release is defined
 
-      ## A fresh install that failed partway has uslims_upgrade.php but nothing to check yet: no preflight until a run finishes.
-      - name: "Check whether global_config.php exists yet (fresh install vs. an existing host)"
-        ansible.builtin.stat:
-          path: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
-        register: lims_preflight_global_config
-        when: site_release is defined
+    ## A fresh install that failed partway has uslims_upgrade.php but nothing to check yet: no preflight until a run finishes.
+    - name: "Check whether global_config.php exists yet (fresh install vs. an existing host)"
+      ansible.builtin.stat:
+        path: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
+      register: lims_preflight_global_config
+      when: site_release is defined
 
-      - name: Refuse a new installation over an existing LIMS
-        ansible.builtin.assert:
-          that:
-              - not lims_preflight_global_config.stat.exists
-              - not uslims_upgrade_preflight_script.stat.exists
-          fail_msg: >-
-            LIMS files are already present. Use install-lims-server-playbook.yml
-            for same-release maintenance or recovery of an interrupted install.
-          quiet: true
-        when: lims_site_install | default(false) | bool
-
-      - name: "Mark a fresh install as unfinished until a run of this play completes"
-        ansible.builtin.copy:
-          dest: /etc/lims-fresh-install-pending
-          content: ""
-          mode: "0644"
-        when:
-          - site_release is defined
-          - not lims_os_upgrade | default(false) | bool
-          - not uslims_upgrade_preflight_script.stat.exists
+    - name: Refuse a new installation over an existing LIMS
+      ansible.builtin.assert:
+        that:
           - not lims_preflight_global_config.stat.exists
+          - not uslims_upgrade_preflight_script.stat.exists
+        fail_msg: >-
+          LIMS files are already present. Use install-lims-server-playbook.yml
+          for same-release maintenance or recovery of an interrupted install.
+        quiet: true
+      when: lims_site_install | default(false) | bool
 
-      - name: "Check whether a fresh install is still unfinished"
-        ansible.builtin.stat:
-          path: /etc/lims-fresh-install-pending
-        register: lims_fresh_install_pending
-        when: site_release is defined
+    - name: "Mark a fresh install as unfinished until a run of this play completes"
+      ansible.builtin.copy:
+        dest: /etc/lims-fresh-install-pending
+        content: ""
+        mode: "0644"
+      when:
+        - site_release is defined
+        - not lims_os_upgrade | default(false) | bool
+        - not uslims_upgrade_preflight_script.stat.exists
+        - not lims_preflight_global_config.stat.exists
 
-      ## lims_os_upgrade: converging a working host after an OS-only upgrade (ultrascan-tickets#1314).
-      ## The LIMS code and data are as they were, so no checkout is pulled, checked out or re-cloned,
-      ## uslims_upgrade.php is not run (neither this preflight's --check nor the --apply calls in
-      ## config-lims-lims and install-demo-dbinst), and /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb
-      ## are recompiled in place from the source already there (build-us3, build-us-mpi). The host is
-      ## idled before the OS upgrade, by the procedure. Refused, before anything changes, on a host
-      ## without the LIMS install and the two source trees it keeps.
-      - name: "OS-upgrade converge: look for the LIMS install and the ultrascan3 source trees"
-        ansible.builtin.stat:
-          path: "{{ item }}"
-        loop:
-          - "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
-          - /opt/ultrascan3/.git
-          - "{{ user_home }}/us3/us3-nodb/.git"
-        register: lims_os_upgrade_paths
-        when: lims_os_upgrade | default(false) | bool
+    - name: "Check whether a fresh install is still unfinished"
+      ansible.builtin.stat:
+        path: /etc/lims-fresh-install-pending
+      register: lims_fresh_install_pending
+      when: site_release is defined
 
-      - name: "OS-upgrade converge: refuse a host without them"
-        ansible.builtin.fail:
-          msg: >-
-            lims_os_upgrade converges a host whose LIMS is already installed and keeps its source
-            trees, but this host has no
-            {{ lims_os_upgrade_paths.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}.
-            Nothing was changed. Run without lims_os_upgrade for a fresh install.
-        when:
-          - lims_os_upgrade | default(false) | bool
-          - lims_os_upgrade_paths.results | rejectattr('stat.exists') | list | length > 0
+    ## lims_os_upgrade: converging a working host after an OS-only upgrade (ultrascan-tickets#1314).
+    ## The LIMS code and data are as they were, so no checkout is pulled, checked out or re-cloned,
+    ## uslims_upgrade.php is not run (neither this preflight's --check nor the --apply calls in
+    ## config-lims-lims and install-demo-dbinst), and /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb
+    ## are recompiled in place from the source already there (build-us3, build-us-mpi). The host is
+    ## idled before the OS upgrade, by the procedure. Refused, before anything changes, on a host
+    ## without the LIMS install and the two source trees it keeps.
+    - name: "OS-upgrade converge: look for the LIMS install and the ultrascan3 source trees"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
+        - /opt/ultrascan3/.git
+        - "{{ user_home }}/us3/us3-nodb/.git"
+      register: lims_os_upgrade_paths
+      when: lims_os_upgrade | default(false) | bool
 
-      - name: "OS-upgrade converge: say what this run leaves alone"
-        ansible.builtin.debug:
-          msg: >-
-            lims_os_upgrade is set: every checkout stays at its commit, uslims_upgrade.php is not run,
-            and /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb are recompiled in place against
-            Qt {{ qt_version }} where their programs are not built against it yet.
-        when: lims_os_upgrade | default(false) | bool
+    - name: "OS-upgrade converge: refuse a host without them"
+      ansible.builtin.fail:
+        msg: >-
+          lims_os_upgrade converges a host whose LIMS is already installed and keeps its source
+          trees, but this host has no
+          {{ lims_os_upgrade_paths.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}.
+          Nothing was changed. Run without lims_os_upgrade for a fresh install.
+      when:
+        - lims_os_upgrade | default(false) | bool
+        - lims_os_upgrade_paths.results | rejectattr('stat.exists') | list | length > 0
 
-      ## NO_LIMS installs no LIMS, so there is no upgrade state to check.
-      - name: "Skip uslims_upgrade.php's preflight check under NO_LIMS"
-        ansible.builtin.set_fact:
-          uslims_upgrade_preflight_script: { stat: { exists: false } }
-        when: site_release is defined and NO_LIMS | default(false) | bool
+    - name: "OS-upgrade converge: say what this run leaves alone"
+      ansible.builtin.debug:
+        msg: >-
+          lims_os_upgrade is set: every checkout stays at its commit, uslims_upgrade.php is not run,
+          and /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb are recompiled in place against
+          Qt {{ qt_version }} where their programs are not built against it yet.
+      when: lims_os_upgrade | default(false) | bool
 
-      ## uslims_upgrade.php's own idle check (step 1) refuses outright,
-      ## unconditionally, for either --check or --apply, whenever anything
-      ## LIMS-related is live -- the normal state of an in-service host
-      ## between runs. Without idling first, --check would always refuse
-      ## on business alone, telling us nothing about the actual upgrade
-      ## state. Same idle dance config-lims-lims uses before its own
-      ## --apply call: stop us3-listen through systemd (left running on a
-      ## busy host, which is refused), snapshot and restore
-      ## the whole crontab verbatim (not pattern-based), so a
-      ## deliberately-disabled line stays indistinguishable from one this
-      ## task itself commented out.
-      - block:
-          - name: "Idle the host for uslims_upgrade.php's preflight check"
-            ansible.builtin.include_role:
-              name: start-lims-services
-              tasks_from: idle.yml
-            vars:
-              lims_idle_keep_unit: true
+    ## NO_LIMS installs no LIMS, so there is no upgrade state to check.
+    - name: "Skip uslims_upgrade.php's preflight check under NO_LIMS"
+      ansible.builtin.set_fact:
+        uslims_upgrade_preflight_script: { stat: { exists: false } }
+      when: site_release is defined and NO_LIMS | default(false) | bool
 
-          ## A busy host keeps its 4.2.0-era behavior on a pre-4.3.0 release; on 4.3.0 nothing may move under running jobs.
-          - name: "Refuse to continue on a busy host"
-            ansible.builtin.fail:
-              msg: >-
-                The host is busy or its job state could not be read:
-                {{ lims_idle_reasons | default([]) | join('; ') }}.
-                Nothing was changed. As us3 in {{ user_home }}/us3/lims/database/utils, php uslims_jobs.php --busy
-                lists each job and what to do. Rerun this play once it says idle. A submission held as
-                uncertain settles only by Resolve or Close on the dispatch dashboard, with the services running.
-            when: lims_host_busy | default(false) | bool and not lims_pre_430 | default(false) | bool
+    ## uslims_upgrade.php's own idle check (step 1) refuses outright,
+    ## unconditionally, for either --check or --apply, whenever anything
+    ## LIMS-related is live -- the normal state of an in-service host
+    ## between runs. Without idling first, --check would always refuse
+    ## on business alone, telling us nothing about the actual upgrade
+    ## state. Same idle dance config-lims-lims uses before its own
+    ## --apply call: stop us3-listen through systemd (left running on a
+    ## busy host, which is refused), snapshot and restore
+    ## the whole crontab verbatim (not pattern-based), so a
+    ## deliberately-disabled line stays indistinguishable from one this
+    ## task itself commented out.
+    - block:
+        - name: "Idle the host for uslims_upgrade.php's preflight check"
+          ansible.builtin.include_role:
+            name: start-lims-services
+            tasks_from: idle.yml
+          vars:
+            lims_idle_keep_unit: true
 
-          ## Only once the host is known not busy: a refused busy run leaves the crontab as it was.
-          - name: "Snapshot /etc/crontab before uslims_upgrade.php's preflight check"
-            ansible.builtin.copy:
-              src: /etc/crontab
-              dest: /etc/crontab.pre-upgrade-preflight
-              remote_src: yes
-              mode: preserve
+        ## A busy host keeps its 4.2.0-era behavior on a pre-4.3.0 release; on 4.3.0 nothing may move under running jobs.
+        - name: "Refuse to continue on a busy host"
+          ansible.builtin.fail:
+            msg: >-
+              The host is busy or its job state could not be read:
+              {{ lims_idle_reasons | default([]) | join('; ') }}.
+              Nothing was changed. As us3 in {{ user_home }}/us3/lims/database/utils, php uslims_jobs.php --busy
+              lists each job and what to do. Rerun this play once it says idle. A submission held as
+              uncertain settles only by Resolve or Close on the dispatch dashboard, with the services running.
+          when: lims_host_busy | default(false) | bool and not lims_pre_430 | default(false) | bool
 
-          - name: "Comment out any active LIMS cron entry before uslims_upgrade.php's preflight check (restored verbatim in 'always')"
-            ansible.builtin.replace:
-              path: /etc/crontab
-              regexp: '^(?!\s*#)(.*\b(?:gridctl(?:_pro|_dev)?\.php|cluster_status\.php|update_notice\.php|listen\.php|jobmonitor\.php|dispatch_heartbeat_check\.php|uslims_daily_backup\.php|uslims_daily_rsync\.php|save-jobstats\.sh)\b.*)$'
-              replace: '#\1'
+        ## Only once the host is known not busy: a refused busy run leaves the crontab as it was.
+        - name: "Snapshot /etc/crontab before uslims_upgrade.php's preflight check"
+          ansible.builtin.copy:
+            src: /etc/crontab
+            dest: /etc/crontab.pre-upgrade-preflight
+            remote_src: true
+            mode: preserve
 
-          - name: "Check the currently-deployed release's upgrade state (uslims_upgrade.php --check)"
-            ansible.builtin.command:
-              chdir: "{{ user_home }}/us3/lims/database/utils"
-              cmd: "php uslims_upgrade.php --check --www {{ www_base | default('/srv/www/htdocs') }}{{ lims_allow_logins_arg | default('') }}"
-            environment:
-              LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
-              LIMS_ALLOW_LOGINS: "{{ lims_allow_logins_csv | default('') }}"
-            register: uslims_upgrade_preflight_result
-            changed_when: false
-            ## Same tolerance as config-lims-lims's own --apply call: a
-            ## refusal because the host is STILL not idle after the idle
-            ## step just above means something outside this play's
-            ## control is using it, noted below rather than failing the
-            ## whole play. error_exit() (utility.php) writes that message
-            ## to the real PHP STDERR stream, not stdout. Every OTHER
-            ## non-zero exit -- including a genuine FAIL reported for the
-            ## currently-deployed release's own upgrade state -- fails
-            ## this task outright, which stops the play here with
-            ## ansible's own failure output (including the [FAIL] lines
-            ## uslims_upgrade.php printed to stdout above it). Exit 3 (an
-            ## open [input]) is refused by the next task instead.
-            failed_when: >-
-              uslims_upgrade_preflight_result.rc not in [0, 1, 3]
-              and 'the host is not idle' not in uslims_upgrade_preflight_result.stderr
-            when: not lims_host_busy | default(false) | bool
+        - name: "Comment out any active LIMS cron entry before uslims_upgrade.php's preflight check (restored verbatim in 'always')"
+          ansible.builtin.replace:
+            path: /etc/crontab
+            regexp: '^(?!\s*#)(.*\b(?:gridctl(?:_pro|_dev)?\.php|cluster_status\.php|update_notice\.php|listen\.php|jobmonitor\.php|dispatch_heartbeat_check\.php|uslims_daily_backup\.php|uslims_daily_rsync\.php|save-jobstats\.sh)\b.*)$'
+            replace: "#\\1"
 
-          - name: Interpret the dbutils check and report outstanding work
-            ansible.builtin.include_role:
-              name: release-gate
-              tasks_from: upgrade-state.yml
-        always:
-          - name: Restore scheduled jobs and listener state after dbutils
-            ansible.builtin.include_role:
-              name: start-lims-services
-              tasks_from: restore.yml
-            vars:
-              lims_cron_snapshot: /etc/crontab.pre-upgrade-preflight
-        when:
-          - site_release is defined and uslims_upgrade_preflight_script.stat.exists and not lims_fresh_install_pending.stat.exists
-          - not lims_os_upgrade | default(false) | bool
+        - name: "Check the currently-deployed release's upgrade state (uslims_upgrade.php --check)"
+          ansible.builtin.command:
+            chdir: "{{ user_home }}/us3/lims/database/utils"
+            cmd: "php uslims_upgrade.php --check --www {{ www_base | default('/srv/www/htdocs') }}{{ lims_allow_logins_arg | default('') }}"
+          environment:
+            LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
+            LIMS_ALLOW_LOGINS: "{{ lims_allow_logins_csv | default('') }}"
+          register: uslims_upgrade_preflight_result
+          changed_when: false
+          ## Same tolerance as config-lims-lims's own --apply call: a
+          ## refusal because the host is STILL not idle after the idle
+          ## step just above means something outside this play's
+          ## control is using it, noted below rather than failing the
+          ## whole play. error_exit() (utility.php) writes that message
+          ## to the real PHP STDERR stream, not stdout. Every OTHER
+          ## non-zero exit -- including a genuine FAIL reported for the
+          ## currently-deployed release's own upgrade state -- fails
+          ## this task outright, which stops the play here with
+          ## ansible's own failure output (including the [FAIL] lines
+          ## uslims_upgrade.php printed to stdout above it). Exit 3 (an
+          ## open [input]) is refused by the next task instead.
+          failed_when: >-
+            uslims_upgrade_preflight_result.rc not in [0, 1, 3]
+            and 'the host is not idle' not in uslims_upgrade_preflight_result.stderr
+          when: not lims_host_busy | default(false) | bool
 
-      - name: Configure package sources after release and upgrade preflight
-        ansible.builtin.import_role:
-          name: config-lims-repo
-          tasks_from: bootstrap
+        - name: Interpret the dbutils check and report outstanding work
+          ansible.builtin.include_role:
+            name: release-gate
+            tasks_from: upgrade-state.yml
+      always:
+        - name: Restore scheduled jobs and listener state after dbutils
+          ansible.builtin.include_role:
+            name: start-lims-services
+            tasks_from: restore.yml
+          vars:
+            lims_cron_snapshot: /etc/crontab.pre-upgrade-preflight
+      when:
+        - site_release is defined and uslims_upgrade_preflight_script.stat.exists and not lims_fresh_install_pending.stat.exists
+        - not lims_os_upgrade | default(false) | bool
 
-      - name: disable selinux
-        selinux:
-           state: disabled
+    - name: Configure package sources after release and upgrade preflight
+      ansible.builtin.import_role:
+        name: config-lims-repo
+        tasks_from: bootstrap
 
-      - name: update system
-        yum: name=* state=latest
-        when: ansible_facts['os_family'] == "RedHat"
+    - name: disable selinux
+      ansible.posix.selinux:
+        state: disabled
+
+    - name: update system
+      ansible.builtin.yum: name=* state=latest
+      when: ansible_facts['os_family'] == "RedHat"
 
   post_tasks:
     ## Not while a uslims_upgrade.php call was refused or skipped (lims_upgrade_not_run, set by
@@ -409,204 +410,195 @@
         - lims_fresh_install_pending.stat.exists | default(false)
 
   roles:
-      - site-release-defaults
-      # EL8: enable php:7.4 before any role installs php (default stream is the retired 7.2)
-      - config-lims-php-stream
-      - config-lims-gui
-      ## OS-upgrade converge: the users' UltraScan launchers came from the old /etc/skel and name the old Qt,
-      ## so they get the ones config-lims-gui just wrote, as upgrade-qt-playbook.yml does (ultrascan-tickets#1319)
-      - role: update-users-dotlocal
-        when: lims_os_upgrade | default(false) | bool
-      - config-lims-admin
-      - config-lims-firewall
-      - config-lims-repo
-      - config-lims-us3-user
-      - config-lims-database
-      - config-lims-apache
-      - config-lims-php
-      # version banners, security headers, php session cookie flags (ultrascan-tickets#1193)
-      - role: config-web-hardening
-        vars:
-          web_hardening_mode: apply
-      - config-lims-lims
-      - config-lims-slurm
-      ## Qt 5 (build-qt) or Qt 6 (build-qt6), from qt_major_version below. EL10 builds Qt 6 only.
-      - role: build-qt
-        when: qt_major_version is version('6', '<')
-      - role: build-qt6
-        when: qt_major_version is version('6', '>=')
-      - build-qwt
-      - build-us3
-      - build-mpich
-      - build-us-mpi
-      ## Needs mpirun/us_mpi_analysis, built by the two roles just above
-      ## (was included from
-      ## inside config-lims-lims, which runs before either is built, so
-      ## its own assert always failed on a fresh build).
-      - role: config-lims-mpi-runtime
-        when: not lims_pre_430 | default(false) | bool
+    - site-release-defaults
+    # EL8: enable php:7.4 before any role installs php (default stream is the retired 7.2)
+    - config-lims-php-stream
+    - config-lims-gui
+    ## OS-upgrade converge: the users' UltraScan launchers came from the old /etc/skel and name the old Qt,
+    ## so they get the ones config-lims-gui just wrote, as upgrade-qt-playbook.yml does (ultrascan-tickets#1319)
+    - role: update-users-dotlocal
+      when: lims_os_upgrade | default(false) | bool
+    - config-lims-admin
+    - config-lims-firewall
+    - config-lims-repo
+    - config-lims-us3-user
+    - config-lims-database
+    - config-lims-apache
+    - config-lims-php
+    # version banners, security headers, php session cookie flags (ultrascan-tickets#1193)
+    - role: config-web-hardening
+      vars:
+        web_hardening_mode: apply
+    - config-lims-lims
+    - config-lims-slurm
+    ## Qt 5 (build-qt) or Qt 6 (build-qt6), from qt_major_version below. EL10 builds Qt 6 only.
+    - role: build-qt
+      when: qt_major_version is version('6', '<')
+    - role: build-qt6
+      when: qt_major_version is version('6', '>=')
+    - build-qwt
+    - build-us3
+    - build-mpich
+    - build-us-mpi
+    ## Needs mpirun/us_mpi_analysis, built by the two roles just above
+    ## (was included from
+    ## inside config-lims-lims, which runs before either is built, so
+    ## its own assert always failed on a fresh build).
+    - role: config-lims-mpi-runtime
+      when: not lims_pre_430 | default(false) | bool
       ## The server desktop: install-vncserver (the OS's TigerVNC, GNOME sessions) on EL8. EL10 has no Xvnc or xrdp
       ## packages, so install-vncserver-el10 (TigerVNC's own EL10 RPMs, icewm from EPEL) there (ultrascan-tickets#1292).
       ## Each writes /etc/lims-admin-accounts-provisioned once the admin accounts are registered for VNC.
-      - role: install-vncserver
-        when: ansible_facts['distribution_major_version'] | int < 10
-      - role: install-vncserver-el10
-        when: ansible_facts['distribution_major_version'] | int >= 10
-      - install-postfix
-      - install-chrony
-      - install-google-fonts
-      - install-msttcore-fonts
-      - install-reverse-tunnel-service
-      - renice-mariadb
-      - renice-slurmd
-      - restart-php-fpm
-      - install-demo-dbinst
-      ## Starts us3-listen and writes the LIMS cron entries -- moved here,
-      ## after every role that calls uslims_upgrade.php (config-lims-lims,
-      ## install-demo-dbinst), so the host is still idle when either does
-      ## See UPGRADE-AND-INSTALL-MODEL.md. Not under NO_LIMS, as on main,
-      ## where these sat in config-lims-us3-user's LIMS tasks.
-      - role: start-lims-services
-        when: not NO_LIMS | default(false) | bool
-      - config-lims-backup
-      ## no xrdp on EL10
-      - role: install-xrdp
-        when: ansible_facts['distribution_major_version'] | int < 10
-      - install-proxychains4
-#optional    - install-fail2ban
-#scigap-only - config-lims-scigap
-      - config-authentication-messages
-      
-  become: yes
-  ## Ansible's vars: on a play takes a mapping, not a sequence -- every
-  ## entry here was written as "- key: value", a list of one-key
-  ## mappings. A list satisfies no schema vars: actually accepts, so
-  ## ansible-playbook --syntax-check refused this whole file outright
-  ## ("Vars in a Play must be specified as a dictionary"); nothing in
-  ## this list was ever validated as a playbook, pre_tasks included.
-  ## Converted here to a plain mapping -- same keys, same values, same
-  ## comments, just without the leading "- " on each one.
+    - role: install-vncserver
+      when: ansible_facts['distribution_major_version'] | int < 10
+    - role: install-vncserver-el10
+      when: ansible_facts['distribution_major_version'] | int >= 10
+    - install-postfix
+    - install-chrony
+    - install-google-fonts
+    - install-msttcore-fonts
+    - install-reverse-tunnel-service
+    - renice-mariadb
+    - renice-slurmd
+    - restart-php-fpm
+    - install-demo-dbinst
+    ## Starts us3-listen and writes the LIMS cron entries -- moved here,
+    ## after every role that calls uslims_upgrade.php (config-lims-lims,
+    ## install-demo-dbinst), so the host is still idle when either does
+    ## See UPGRADE-AND-INSTALL-MODEL.md. Not under NO_LIMS, as on main,
+    ## where these sat in config-lims-us3-user's LIMS tasks.
+    - role: start-lims-services
+      when: not NO_LIMS | default(false) | bool
+    - config-lims-backup
+    ## no xrdp on EL10
+    - role: install-xrdp
+      when: ansible_facts['distribution_major_version'] | int < 10
+    - install-proxychains4
+    #optional    - install-fail2ban
+    #scigap-only - config-lims-scigap
+    - config-authentication-messages
+
+  become: true
   vars:
-        user_home:           "/home"
-        install_workstation: false
-        install_commercial:  true
-        NO_LIMS:             false
+    user_home: "/home"
+    install_workstation: false
+    install_commercial: true
+    NO_LIMS: false
 
-        # GMP/PAM sites set these in the inventory (play vars override it); both default false
-        # lims_enable_gmp:   true
-        # lims_enable_pam:   true
-        # a shared host serving several organizations (fresh 4.3.0+ install only; default true):
-        # lims_single_tenant_deployment: false
+    # GMP/PAM sites set these in the inventory (play vars override it); both default false
+    # lims_enable_gmp:   true
+    # lims_enable_pam:   true
+    # a shared host serving several organizations (fresh 4.3.0+ install only; default true):
+    # lims_single_tenant_deployment: false
 
-        # set the desired compiler optimization
-        # for hardware installs
-        comp_opt: "-march=native"
-        # perhaps for VM installs if qt core dumps
-        # comp_opt: "-m64"
+    # set the desired compiler optimization
+    # for hardware installs
+    comp_opt: "-march=native"
+    # perhaps for VM installs if qt core dumps
+    # comp_opt: "-m64"
 
-        # innodb_buffer_pool_size
-        innodb_buffer_pool_size: "2G"
-        # innodb_buffer_pool_size: "8G"
+    # innodb_buffer_pool_size
+    innodb_buffer_pool_size: "2G"
+    # innodb_buffer_pool_size: "8G"
 
-        # uncomment one of the below for default allowed submissions
-        submit_localonly: true
-        # submit_remoteonly : true
-        # submit_localandremote : true
+    # uncomment one of the below for default allowed submissions
+    submit_localonly: true
+    # submit_remoteonly : true
+    # submit_localandremote : true
 
-        # Required variables to define:
-        # N.B. once you set these, you can't change them simply by rerunning ansible-playbook for the same remote host!
-        us3_db_pass:       "foobar-demo"
-        root_db_pass:      "foobar-super"
-        admins_db_pass:    "foobar-admin"
-        gbl_db_pass:       "foobar-global"
-        us3php_db_pass:    "foobar-php"
-        limsadmin_db_pass: "foobar-iam-admin"
+    # Required variables to define:
+    # N.B. once you set these, you can't change them simply by rerunning ansible-playbook for the same remote host!
+    us3_db_pass: "foobar-demo"
+    root_db_pass: "foobar-super"
+    admins_db_pass: "foobar-admin"
+    gbl_db_pass: "foobar-global"
+    us3php_db_pass: "foobar-php"
+    limsadmin_db_pass: "foobar-iam-admin"
 
-        admin_email:       "example@email.org"
-        cron_admin:        "example@email.org" # root@localhost
+    admin_email: "example@email.org"
+    cron_admin: "example@email.org" # root@localhost
 
-        ipaddr_ext:        "192.168.5.30"
-        ipaddr_int:        "192.168.5.30"
+    ipaddr_ext: "192.168.5.30"
+    ipaddr_int: "192.168.5.30"
 
-        self_signed: 'yes' # change to 'no' to use certbot
+    self_signed: "yes" # change to 'no' to use certbot
 
-        cores_for_parallel_compile: "{{ ansible_processor_vcpus }}"
-        ## The eight pins below derive from site_release, which defaults in
-        ## roles/site-release-defaults, so the release gate is always active. A
-        ## pin is a play var: to change one for a site, use -e.
-        us3_branch:        "{{ site_release }}"
-        sql_branch:        "{{ site_release }}"
-        dbinst_branch:     "{{ site_release }}"
-        gridctl_branch:    "{{ site_release }}"
-        common_branch:     "{{ site_release }}"
-        newinst_branch:    "{{ site_release }}"
-        webinfo_branch:    "{{ site_release }}"
-        utils_branch:      "{{ site_release }}"
-        ## true (-e lims_os_upgrade=true) to converge a working host after an OS-only upgrade:
-        ## no checkout is touched, uslims_upgrade.php is not run, and /opt/ultrascan3 and
-        ## ~us3/us3-nodb are recompiled in place (ultrascan-tickets#1314, UPGRADE-AND-INSTALL-MODEL.md).
-        lims_os_upgrade:   false
-        ## Pre-4.3.0 only: written into dbutils' db_config.php for the Airavata bridge.
-        airavata_branch:   "meta-scheduler-prod"
+    cores_for_parallel_compile: "{{ ansible_processor_vcpus }}"
+    ## The eight pins below derive from site_release, which defaults in
+    ## roles/site-release-defaults, so the release gate is always active. A
+    ## pin is a play var: to change one for a site, use -e.
+    us3_branch: "{{ site_release }}"
+    sql_branch: "{{ site_release }}"
+    dbinst_branch: "{{ site_release }}"
+    gridctl_branch: "{{ site_release }}"
+    common_branch: "{{ site_release }}"
+    newinst_branch: "{{ site_release }}"
+    webinfo_branch: "{{ site_release }}"
+    utils_branch: "{{ site_release }}"
+    ## true (-e lims_os_upgrade=true) to converge a working host after an OS-only upgrade:
+    ## no checkout is touched, uslims_upgrade.php is not run, and /opt/ultrascan3 and
+    ## ~us3/us3-nodb are recompiled in place (ultrascan-tickets#1314, UPGRADE-AND-INSTALL-MODEL.md).
+    lims_os_upgrade: false
+    ## Pre-4.3.0 only: written into dbutils' db_config.php for the Airavata bridge.
+    airavata_branch: "meta-scheduler-prod"
 
-        postfix_relay_smtp_host: smtp.gmail.com
-        postfix_relay_smtp_port: 587
-        postfix_relay_smtp_user: us.etc.tests@gmail.com
-        postfix_relay_smtp_password: put_app_password_here
+    postfix_relay_smtp_host: smtp.gmail.com
+    postfix_relay_smtp_port: 587
+    postfix_relay_smtp_user: us.etc.tests@gmail.com
+    postfix_relay_smtp_password: put_app_password_here
 
-        # required for role install-reverse-tunnel-service
-        # you will manually need to install usadmin's public key on the rtunnel_user @ rtunnel_ip's authorized keys
-        rtunnel_user: "ultrascan"
-        rtunnel_ip: "secure.aucsolutions.com"
-        # assign unique port (if both rtunnel & rtunnel service installed, use different ports!
-        rtunnel_service_port: "220XX"
-        # any extra command options required to ssh, e.g. "-J user@jumpserver" etc.
-        rtunnel_service_ssh_extras: ""
-        ## enabled at boot up - "no" or "yes"
-        rtunnel_service_enabled: "yes"
-        ## current state -  "started" or "stopped"
-        rtunnel_service_state: "started"
+    # required for role install-reverse-tunnel-service
+    # you will manually need to install usadmin's public key on the rtunnel_user @ rtunnel_ip's authorized keys
+    rtunnel_user: "ultrascan"
+    rtunnel_ip: "secure.aucsolutions.com"
+    # assign unique port (if both rtunnel & rtunnel service installed, use different ports!
+    rtunnel_service_port: "220XX"
+    # any extra command options required to ssh, e.g. "-J user@jumpserver" etc.
+    rtunnel_service_ssh_extras: ""
+    ## enabled at boot up - "no" or "yes"
+    rtunnel_service_enabled: "yes"
+    ## current state -  "started" or "stopped"
+    rtunnel_service_state: "started"
 
-        # set this to a specific value (could be numeric ip) instead of {{ ansible_fqdn }} if you with, e.g. if the host is private
-        # N.B. you can only configure one host per ansible-playbook run if you do not use {{ ansible_fqdn }}
-        # N.B. ansible_fqdn comes from reverse DNS; on a cloud VM it can be the provider's internal name.
-        #      The first pre_task stops the run when it differs from the host's own name (ansible_nodename):
-        #      then set hostname to the name clients use, or uncomment hostname_check_skip if ansible_fqdn is right.
-        hostname: "{{ ansible_fqdn }}"
-        # hostname_check_skip: true
-        postfix_hostname: "{{ hostname }}"
-        # N.B. if your host name is pure ip (e.g. 1.2.3.4 etc), you need to configure a text string prefix as commented below
-        # postfix_hostname: "us-{{ hostname }}"
+    # set this to a specific value (could be numeric ip) instead of {{ ansible_fqdn }} if you with, e.g. if the host is private
+    # N.B. you can only configure one host per ansible-playbook run if you do not use {{ ansible_fqdn }}
+    # N.B. ansible_fqdn comes from reverse DNS; on a cloud VM it can be the provider's internal name.
+    #      The first pre_task stops the run when it differs from the host's own name (ansible_nodename):
+    #      then set hostname to the name clients use, or uncomment hostname_check_skip if ansible_fqdn is right.
+    hostname: "{{ ansible_fqdn }}"
+    # hostname_check_skip: true
+    postfix_hostname: "{{ hostname }}"
+    # N.B. if your host name is pure ip (e.g. 1.2.3.4 etc), you need to configure a text string prefix as commented below
+    # postfix_hostname: "us-{{ hostname }}"
 
-        # Doesn't matter if self-signed is enabled but here as an example for some certbot uses
-        certbot_create_if_missing: true
-        certbot_admin_email: "{{ admin_email }}"
-        certbot_create_standalone_stop_services: [httpd] # centos/RHEL
-        certbot_certs:
-            - domains:
-                  - "{{ hostname }}"
+    # Doesn't matter if self-signed is enabled but here as an example for some certbot uses
+    certbot_create_if_missing: true
+    certbot_admin_email: "{{ admin_email }}"
+    certbot_create_standalone_stop_services: [httpd] # centos/RHEL
+    certbot_certs:
+      - domains:
+          - "{{ hostname }}"
 
-        certbot_auto_renew: true
-        certbot_auto_renew_hour: "1"
-        certbot_auto_renew_minute: "30"
-        certbot_auto_renew_options: "--quiet --no-self-upgrade"
+    certbot_auto_renew: true
+    certbot_auto_renew_hour: "1"
+    certbot_auto_renew_minute: "30"
+    certbot_auto_renew_options: "--quiet --no-self-upgrade"
 
-        slurm_ver: 26.05.5 # Change to appropriate version (and in roles/upgrade-lims-slurm/defaults/main.yml)
-        slurm_md5: 3c96d51b61c05d5df3b96d7da6aad04d
+    slurm_ver: 26.05.5 # Change to appropriate version (and in roles/upgrade-lims-slurm/defaults/main.yml)
+    slurm_md5: 3c96d51b61c05d5df3b96d7da6aad04d
 
-        # N.B. slurm_cores can not exceed available cores, if it does, the node will be stuck "draining" (waiting for available resources)
-        #      if you want to develop (not production!) on a smaller system
-        #         add "#SBATCH -O" to your sbatch submission scripts to allow overcommitting
-        #         set slurm_sbatch_extras : "#SBATCH -O\n" for slurm testing scripts via ansible
-        slurm_cores : "{{ ansible_processor_vcpus }}"
-        # Slurm job memory limits: off unless set, see roles/config-lims-slurm/README.md
-        # slurm_mem_enforce : true
-        # slurm_real_memory_mb : <MB Slurm may give to jobs>
-        # slurm_def_mem_per_cpu_mb : <MB per CPU for a job that requests none>
-        slurm_sbatch_extras : ""
-        # slurm_sbatch_extras : "#SBATCH -O\n"
+    # N.B. slurm_cores can not exceed available cores, if it does, the node will be stuck "draining" (waiting for available resources)
+    #      if you want to develop (not production!) on a smaller system
+    #         add "#SBATCH -O" to your sbatch submission scripts to allow overcommitting
+    #         set slurm_sbatch_extras : "#SBATCH -O\n" for slurm testing scripts via ansible
+    slurm_cores: "{{ ansible_processor_vcpus }}"
+    # Slurm job memory limits: off unless set, see roles/config-lims-slurm/README.md
+    # slurm_mem_enforce : true
+    # slurm_real_memory_mb : <MB Slurm may give to jobs>
+    # slurm_def_mem_per_cpu_mb : <MB per CPU for a job that requests none>
+    slurm_sbatch_extras: ""
+    # slurm_sbatch_extras : "#SBATCH -O\n"
 
-        # Overrride variables that are default
-        lims_admin: "John Smith"
-        org_name: "Ultrascan Example LIMS"
-
+    # Overrride variables that are default
+    lims_admin: "John Smith"
+    org_name: "Ultrascan Example LIMS"
