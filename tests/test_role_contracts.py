@@ -40,6 +40,19 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_database_tls_selection(self):
+        tasks = load("roles/config-lims-database/tasks/main.yml")
+        tls = next(t for t in tasks if t["name"] == "Install the selected TLS material")
+        self.assertTrue(tls["no_log"])
+        self.assertFalse(tls["diff"])
+        probe = {"ansible.builtin.debug": {"msg": tls["ansible.builtin.copy"]["src"]}, "loop": tls["loop"]}
+        defaults = dict.fromkeys(["us3_db_pass", "gbl_db_pass", "root_db_pass", "us3php_db_pass", "admins_db_pass"], "fixture")
+        for settings, expected in [({}, "server-key.pem"), ({"NO_LIMS": True}, "server-key.pem-2024"),
+                                   ({"NO_LIMS": True, "lims_database_tls_dir": "/test"}, "/test/server-key.pem")]:
+            result = check_tasks([tasks[0], probe], {**defaults, **settings})
+            self.assertIn('"' + expected + '"', result)
+        check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
+
     def test_binary_repeat_requires_same_selection(self):
         state = load("roles/config-lims-lims/tasks/install-state.yml")
         guard = next(t for t in state if "Refuse implicit" in t["name"])

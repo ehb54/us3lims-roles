@@ -7,6 +7,7 @@
       - root_db_pass is defined
       - us3php_db_pass is defined
       - admins_db_pass is defined
+      - lims_database_tls_dir is not defined or lims_database_tls_dir is abs
 
 # Limit the optional preload to package installation. Never overwrite /etc/environment.
 - name: Install MariaDB and its Python driver
@@ -41,12 +42,15 @@
 
 - name: Install the selected TLS material
   ansible.builtin.copy:
-    src: "{{ item }}{{ '-2024' if NO_LIMS | default(false) | bool else '' }}"
+    src: >-
+      {{ (lims_database_tls_dir ~ '/' ~ item) if lims_database_tls_dir is defined
+         else item ~ ('-2024' if NO_LIMS | default(false) | bool else '') }}
     dest: "/etc/my.cnf.d/ssl/{{ item }}"
     owner: mysql
     group: mysql
     mode: "{{ '0600' if item == 'server-key.pem' else '0640' }}"
   loop: [server-cert.pem, server-key.pem, ca-cert.pem]
+  no_log: true
   diff: false
 
 - name: Configure MariaDB

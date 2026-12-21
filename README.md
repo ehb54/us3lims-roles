@@ -495,3 +495,12 @@ A lost controller can still leave staging files behind.
 ## Related Projects
 
 [Ultrascan3](https://github.com/ehb54/ultrascan3)
+
+### MariaDB TLS inputs
+
+Set `lims_database_tls_dir` to an absolute directory on the controller
+containing the matching `server-cert.pem`, `server-key.pem` and
+`ca-cert.pem`. Keep the private key outside the checkout and distribution.
+This selection is independent of the web server's `self_signed` option.
+Omitting the directory preserves the legacy role file lookup, including
+the `NO_LIMS` suffix.
