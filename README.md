@@ -290,16 +290,33 @@ retrying. Verify the listener against its prior state after a lost connection.
 
 The [testing guide](TESTING.md) covers the controller checks, the Oracle
 Linux 8 and 10 Molecule jobs, local reproduction and full-host qualification.
-Run `python scripts/quality.py` for the controller suite and
+Run `python scripts/quality.py` for the controller suite and repository lint, and
 `scripts/test-molecule.sh 8` or `scripts/test-molecule.sh 10` for an isolated
 target after installing the test dependencies. Use `ansible-lint --offline`
-for the broader repository report, including legacy examples and formatting.
+to repeat just the lint step. Install the pinned roles and collections first.
+
+### Role names and operational plays
+
+Keep the established directory names when calling roles. For example,
+`config-lims-database` remains the local import path. Its metadata declares
+`config_lims_database` as the Galaxy name. These roles are maintained together
+and are not individually published. Use lowercase underscores for new roles.
+
+Run the email and metadata plays with the default linear ordering. Only the
+current host set contributes to the combined report. Updates requested through
+`update_git` require a fast-forward on the existing dbutils upstream.
+Configuration collection requires GnuPG with loopback pinentry and write
+access to the per-host destination for the controller user. It encrypts in a
+private staging directory and removes that directory on success or failure.
+A lost controller can still leave staging files behind.
 
 ### Retirement review
 
 | Component | Decision |
 | --- | --- |
-| `initial-lims-deploy`, `config-lims-packages`, `config-lims-scigap`, `update-lims-configs`, `build-qt-test` | Candidates for retirement. No active calls from other tracked playbooks or roles were found. Confirm external use before deletion. |
+| `initial-lims-deploy`, `update-lims-configs` | Legacy entry points. Confirm external callers before retiring either one. |
+| `config-lims-packages` | Retain while the two legacy entry points above still include it. |
+| `config-lims-scigap`, `build-qt-test` | No active tracked callers found. Confirm external use before deletion. |
 | `install-reverse-tunnel` | The production play uses `install-reverse-tunnel-service`. Check hosts still using the rc.local launcher before removal. |
 | `add-demo-dbinst` | Review external standalone imports before retiring this older path. The installer uses `install-demo-dbinst`. |
 | `applyrole-playbook.yml` | Site-specific fail2ban invocation. Confirm its operator still needs it. |

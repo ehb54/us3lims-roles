@@ -24,8 +24,7 @@ def references(node):
                 yield from references(value)
 
 
-def production_files():
-    files = list(PLAYS)
+def check_installer_roles():
     pending = {name for play in PLAYS for name in references(yaml.safe_load(Path(play).read_text()))}
     seen = set()
     while pending:
@@ -38,10 +37,7 @@ def production_files():
             raise ValueError(f"Unresolved installer role {name}")
         for folder in ("tasks", "handlers"):
             for path in (role / folder).rglob("*.y*ml"):
-                files.append(str(path))
                 pending.update(references(yaml.safe_load(path.read_text())))
-    print(f"Checking {len(seen)} local roles and {len(files)} files", flush=True)
-    return sorted(files)
 
 
 if __name__ == "__main__":
@@ -49,7 +45,5 @@ if __name__ == "__main__":
         subprocess.run(["ansible-playbook", "--syntax-check", "-i",
                         "example-host,lims_servers,SETHOSTS,", play], check=True)
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)
-    scenario = Path("molecule/default")
-    checks = sorted(path for path in scenario.rglob("*.yml") if path.name != "molecule.yml")
-    checks.extend(sorted(Path("tasks").glob("*.yml")))
-    subprocess.run(["ansible-lint", "--offline", *production_files(), *checks], check=True)
+    check_installer_roles()
+    subprocess.run(["ansible-lint", "--offline"], check=True)

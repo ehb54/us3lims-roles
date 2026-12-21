@@ -7,7 +7,7 @@ results for the commit under review.
 
 | Job | What it checks |
 | --- | --- |
-| controller | Syntax for the fresh server, existing server and MPICH plays. Release, inventory, input validation, maintenance, service priority and build decisions. All default ansible-lint rules on installer plays, their local tasks and handlers, and Molecule plays. |
+| controller | Syntax for the fresh server, existing server and MPICH plays. Release, inventory, input validation, maintenance, service priority and build decisions. Local role resolution, report aggregation, failure cleanup with a GPG stand-in and repository-wide ansible-lint with the default rules. |
 | molecule-ol8 | Oracle Linux 8 with its system Python, MariaDB 10.3, PHP 7.4 and the legacy Qt 5 launcher profile. |
 | molecule-ol10 | Oracle Linux 10 with its system Python, MariaDB 10.11, PHP and the Qt 6 launcher profile. Includes the protected dbinst overlay directory. |
 | accounts-el8, accounts-el10 | Standalone hostname-account regression on both MariaDB versions. Exercises report, check and apply modes, injected errors, control accounts and repeat runs. |
