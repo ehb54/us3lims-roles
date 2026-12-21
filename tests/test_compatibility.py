@@ -56,6 +56,8 @@ class CompatibilityTests(unittest.TestCase):
     def test_legacy_command(self):
         self.check_request(8, {}, play=LEGACY)
         self.check_request(8, LIMS42, play=LEGACY)
+        for flag in (False, "false"):
+            self.check_request(8, dict(LIMS42, lims_operation="install", NO_LIMS=flag))
         self.check_request(10, dict(LIMS43, **QT6), play=LEGACY)
         self.check_request(10, dict(LIMS42, **QT6, lims_os_upgrade=True),
                            "Unsupported combination", LEGACY)
@@ -71,6 +73,8 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_invalid_input(self):
         for el, overrides, error in [
+            (8, {"NO_LIMS": "bogus"}, "NO_LIMS must be"),
+            (8, {"NO_LIMS": "true"}, "NO_LIMS must be"),
             (9, {}, "Unsupported combination"),
             (8, {"site_release_version": "4.9.0"}, "Unsupported combination"),
             (8, {"site_release_version": "4.3"}, "Set site_release"),

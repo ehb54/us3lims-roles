@@ -191,4 +191,4 @@
 
 - name: Run LIMS related tasks
   import_tasks: lims-tasks.yml
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool

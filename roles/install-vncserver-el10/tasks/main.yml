@@ -147,7 +147,7 @@
 - name: Add admin users to vnc (fresh install only -- see install-vncserver)
   ansible.builtin.command:
     cmd: /usr/sbin/vncadmin add {{ item }}
-  loop: "{{ vnc_admin_users }}"
+  loop: "{{ lims_admin_public_keys.keys() | list if lims_admin_public_keys is defined else vnc_admin_users }}"
   register: lims_vnc_admin_add
   # a user registered by an earlier, partly failed run is already done
   failed_when: lims_vnc_admin_add.rc != 0 and 'is already defined' not in lims_vnc_admin_add.stderr

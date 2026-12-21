@@ -43,7 +43,7 @@
         login_unix_socket: /var/lib/mysql/mysql.sock
         login_user: root
         login_password: "{{ root_db_pass }}"
-  when: NO_LIMS is defined and NO_LIMS == true
+  when: NO_LIMS | default(false) | bool
 
 # AUCSOL database... tables created by import from sqldump
 - name: Create us3_register database
@@ -53,7 +53,7 @@
         login_unix_socket: /var/lib/mysql/mysql.sock
         login_user: root
         login_password: "{{ root_db_pass }}"
-  when: NO_LIMS is defined and NO_LIMS == true
+  when: NO_LIMS | default(false) | bool
 
 #start table creation process
 

@@ -59,7 +59,7 @@
        - server-cert.pem
        - server-key.pem
        - ca-cert.pem
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 - name: Copy over mysql ssl files from ultrascan - new CERTS 2024
   copy:
@@ -72,7 +72,7 @@
        - server-cert.pem
        - server-key.pem
        - ca-cert.pem
-  when: NO_LIMS is defined and NO_LIMS == true
+  when: NO_LIMS | default(false) | bool
 
 - name: Template /etc/my.cnf
   template:

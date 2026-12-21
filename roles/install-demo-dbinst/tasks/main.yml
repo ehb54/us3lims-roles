@@ -86,7 +86,7 @@
   ansible.builtin.stat:
     path: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}/uslims3_Demo"
   register: demo_docroot
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 - name: Count the demo instance's tables and metadata rows
   ansible.builtin.command:
@@ -103,7 +103,7 @@
         (SELECT COUNT(*) FROM {{ us3_db_name | default('newus3') }}.metadata WHERE dbname='uslims3_Demo')
   register: demo_db_counts
   changed_when: false
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 - name: Note whether the demo instance is already in place
   ansible.builtin.set_fact:
@@ -157,7 +157,7 @@
   become: true
   become_user: us3
   when:
-    - NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+    - not NO_LIMS | default(false) | bool
     - not demo_in_place | bool
 
 ## stage3_import_databases.php clones the instance with a plain "git clone" of us3lims_dbinst (dbutils
@@ -186,14 +186,14 @@
     chdir: "{{ user_home }}/us3/lims/database/utils"
     cmd: "php uslims_people.php --update --db uslims3_Demo"
   when:
-    - NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+    - not NO_LIMS | default(false) | bool
     - not demo_in_place | bool
 
 - name: run ~us3/lims/bin/set_cluster_authorizations.php uslims3_Demo updatepeople
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/bin"
     cmd: "php set_cluster_authorizations.php uslims3_Demo updatepeople"
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 ## The imported dump's people_audit rows predate the UTC migration, and
 ## nothing records a per-instance UTC boundary for uslims3_Demo on its
@@ -215,7 +215,7 @@
   ansible.builtin.stat:
     path: "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
   register: demo_uslims_upgrade_script
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 ## config-lims-lims starts us3-listen again after its own call and restores the crontab, so this
 ## call idles the host again. The crontab is snapshotted and restored whole, not by pattern: see
@@ -279,49 +279,21 @@
       when: >-
         lims_host_busy | default(false) | bool
         or (demo_uslims_upgrade_result.rc != 0 and 'the host is not idle' in demo_uslims_upgrade_result.stderr)
-  ## The crontab first and us3-listen second, each attempted whatever the other does; the
-  ## snapshot is kept unless it was restored, for the next run's leftover check.
   always:
-    - name: Look for the crontab snapshot
-      ansible.builtin.stat:
-        path: /etc/crontab.pre-upgrade-idle-demo
-      register: lims_idle_snapshot
-
-    - name: Restore /etc/crontab exactly as it was before idling it for this call
-      ansible.builtin.copy:
-        src: /etc/crontab.pre-upgrade-idle-demo
-        dest: /etc/crontab
-        remote_src: yes
-        mode: preserve
-      register: lims_idle_restore
-      ignore_errors: true
-      when: lims_idle_snapshot.stat.exists
-
-    - name: Remove the crontab snapshot
-      ansible.builtin.file:
-        path: /etc/crontab.pre-upgrade-idle-demo
-        state: absent
-      when: lims_idle_snapshot.stat.exists and lims_idle_restore is succeeded
-
-    - name: Start us3-listen again if the idle step stopped it
+    - name: Restore scheduled jobs and listener state after dbutils
       ansible.builtin.include_role:
         name: start-lims-services
-        tasks_from: resume.yml
-
-    - name: Refuse to continue when /etc/crontab could not be restored
-      ansible.builtin.fail:
-        msg: >-
-          /etc/crontab could not be restored from /etc/crontab.pre-upgrade-idle-demo, so its LIMS lines are still
-          commented out; the next run restores it before anything else.
-      when: lims_idle_restore is failed
+        tasks_from: restore.yml
+      vars:
+        lims_cron_snapshot: /etc/crontab.pre-upgrade-idle-demo
   ## Not on an OS-upgrade converge (ultrascan-tickets#1314): the demo instance is as it was.
   when:
-    - (NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == '') and demo_uslims_upgrade_script.stat.exists
+    - (not NO_LIMS | default(false) | bool) and demo_uslims_upgrade_script.stat.exists
     - not lims_os_upgrade | default(false) | bool
 
 - name: Note that uslims_upgrade.php was skipped (dbutils checkout predates it)
   ansible.builtin.debug:
     msg: "{{ user_home }}/us3/lims/database/utils has no uslims_upgrade.php -- skipping uslims3_Demo's UTC boundary/migration step; pin utils_branch/site_release to 4.3.0 or newer to run it."
-  when: (NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == '') and not demo_uslims_upgrade_script.stat.exists
+  when: (not NO_LIMS | default(false) | bool) and not demo_uslims_upgrade_script.stat.exists
 
 

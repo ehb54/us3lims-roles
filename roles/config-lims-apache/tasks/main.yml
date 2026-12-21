@@ -89,7 +89,7 @@
         backup: yes
   notify:
         - restart apache
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 - name: configure Virtual host for ssl
   template:
@@ -98,7 +98,7 @@
         backup: yes
   notify:
         - restart apache
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 ## This task used to
 ## copy dbutils' RAW csp-report-only.conf straight to /etc/httpd/conf.d/

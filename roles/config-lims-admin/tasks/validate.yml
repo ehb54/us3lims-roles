@@ -1,0 +1,19 @@
+---
+- name: Require a nonempty mapping of site administrators to SSH public keys
+  ansible.builtin.assert:
+    that:
+      - lims_admin_public_keys is mapping
+      - lims_admin_public_keys | length > 0
+    fail_msg: Supply lims_admin_public_keys in encrypted site variables.
+    quiet: true
+
+- name: Validate administrator names and public key records
+  ansible.builtin.assert:
+    that:
+      - item is string and item is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - item not in ['root', 'us3']
+      - lims_admin_public_keys[item] is string
+      - lims_admin_public_keys[item] is match('^(ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/]+=*( [^\r\n]*)?$')
+    fail_msg: Each site administrator needs a valid login and a single SSH public key.
+    quiet: true
+  loop: "{{ lims_admin_public_keys.keys() | list }}"

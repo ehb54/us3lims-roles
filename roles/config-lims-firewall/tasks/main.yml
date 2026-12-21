@@ -35,7 +35,7 @@
       permanent: yes
       state: enabled
   notify: reload firewalld
-  when: NO_LIMS is undefined or NO_LIMS == false or NO_LIMS == ''
+  when: not NO_LIMS | default(false) | bool
 
 - name: reload firewall
   ansible.builtin.shell:

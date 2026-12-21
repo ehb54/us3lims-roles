@@ -1,18 +1,12 @@
-# Ansible LIMS role: configure lims admins
+# LIMS system administrators
 
-A role to configure the typical admins for a lims server 
+The server play validates `lims_admin_public_keys` before provisioning.
+Supply a nonempty mapping of Linux login names to individual OpenSSH public
+keys through encrypted site variables. Keep private keys off the target.
+The dedicated installer requires this input. The legacy command uses its
+existing users and bundled public keys when no mapping is supplied.
 
-## Requirements 
-None
-
-The version of slurm we're installing is required. 
-
-## Example Playbook 
-```yaml
-- hosts: servers  
-  roles:
-    - config-lims-admin
-```
-
-## Issues: 
-Currently the role is not 'idempotent' due to the usage of a file for all of the ssh keys. It will not be included for build testing with travisCI for now. 
+The role adds the initial accounts to wheel without replacing other group
+memberships. The selected VNC role completes registration and marks the
+operation finished. A pending first installation retries with the same
+inputs. On installed sites, manage subsequent account changes explicitly.

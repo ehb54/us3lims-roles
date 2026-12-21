@@ -1,6 +1,14 @@
 ---
 # Check the requested build before touching the host. The per-checkout gate
 # still compares the full VERSION (including a development suffix) and Git ref.
+- name: Validate the LIMS installation switch
+  ansible.builtin.assert:
+    that:
+      - NO_LIMS | default(false) | string | lower in ['', '0', '1', 'false', 'true', 'yes', 'no', 'off', 'on']
+      - not lims_site_install | default(false) | bool or not NO_LIMS | default(false) | bool
+    fail_msg: NO_LIMS must be a Boolean and site.yml requires LIMS enabled.
+    quiet: true
+
 - name: Require a release ref and a complete LIMS version
   ansible.builtin.assert:
     that:
