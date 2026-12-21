@@ -1,9 +1,11 @@
 ---
-- name: reload daemon
+- name: Reload daemon
+  listen: reload daemon
   ansible.builtin.systemd:
     daemon_reload: true
 
-- name: restart php-fpm
+- name: Restart php-fpm
+  listen: restart php-fpm
   ansible.builtin.service:
     name: php-fpm
     state: restarted

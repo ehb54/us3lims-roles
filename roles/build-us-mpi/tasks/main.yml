@@ -5,13 +5,13 @@
     user_home: "/home"
   when: user_home is undefined
 
-- name: Move old {{ us3_nodb_path }} if qt_force_rebuild is defined
+- name: Move the previous database-free build before a forced rebuild
   ansible.builtin.command: mv {{ us3_nodb_path }} {{ us3_nodb_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
   args:
     creates: "{{ us3_nodb_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}"
   when: qt_force_rebuild is defined
 
-- name: Move old {{ us3_cluster_path }} if qt_force_rebuild is defined
+- name: Move the previous cluster build before a forced rebuild
   ansible.builtin.command: mv {{ us3_cluster_path }} {{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
   args:
     creates: "{{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}"
@@ -72,7 +72,7 @@
     mode: "0644"
   when: us3_gcc_toolset_modulefile
 
-- name: Check if us-mpi already installed, using {{ us3_cluster_path }}/bin/us_mpi_analysis as a proxy
+- name: Check for the installed MPI analysis executable
   ansible.builtin.stat:
     path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
   register: us_mpi_installed_details
@@ -145,6 +145,7 @@
   when: us_mpi_os_upgrade_rebuild | bool
 
 - name: Install, configure and compile us_mpi_analysis
+  when: not us_mpi_installed_details.stat.exists or us_mpi_os_upgrade_rebuild | bool
   become: true
   become_user: us3
   block:
@@ -170,7 +171,7 @@
         dest: "{{ us3_nodb_path }}"
         update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
 
-    - name: Create {{ us3_cluster_path }} directories
+    - name: Create the cluster installation directories
       ansible.builtin.file:
         path: "{{ us3_cluster_path }}/{{ item }}"
         owner: us3
@@ -224,7 +225,6 @@
     - name: Stop on make-uma errors
       ansible.builtin.include_tasks: make-uma-check.yml
 
-  when: not us_mpi_installed_details.stat.exists or us_mpi_os_upgrade_rebuild | bool
 
 - name: Check that the in-place rebuild left us_mpi_analysis on neither the old Qt nor the old MPI (in-place rebuild)
   ansible.builtin.shell: |
@@ -266,7 +266,7 @@
   become: true
   become_user: us3
   block:
-    - name: Empty {{ mpi_test_path }} directories
+    - name: Clear the MPI test directories
       ansible.builtin.file:
         path: "{{ mpi_test_path }}/{{ item }}"
         state: absent
@@ -275,7 +275,7 @@
         - slurm
         - analysis
 
-    - name: Create {{ mpi_test_path }} directories
+    - name: Create the MPI test directories
       ansible.builtin.file:
         path: "{{ mpi_test_path }}/{{ item }}"
         owner: us3

@@ -178,6 +178,7 @@
 
 - name: Note that uslims_upgrade.php was skipped (dbutils checkout predates it)
   ansible.builtin.debug:
-    msg: "{{ user_home }}/us3/lims/database/utils has no uslims_upgrade.php -- skipping uslims3_Demo's UTC boundary/migration step; pin utils_branch/site_release
-      to 4.3.0 or newer to run it."
+    msg: >-
+      {{ user_home }}/us3/lims/database/utils has no uslims_upgrade.php --
+      skipping uslims3_Demo's UTC boundary/migration step; pin utils_branch/site_release to 4.3.0 or newer to run it.
   when: (not NO_LIMS | default(false) | bool) and not demo_uslims_upgrade_script.stat.exists

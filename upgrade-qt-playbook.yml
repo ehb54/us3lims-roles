@@ -1,6 +1,7 @@
 ---
 # initial upgrade playbook, carefully add capabilities
-- hosts:
+- name: Upgrade Qt on selected hosts
+  hosts: qt_targets
 ## done after llvm/clang
 ## umontanahost  demeler9host
 

@@ -1,6 +1,7 @@
 ---
 # initial qt6 playbook
-- hosts: 
+- name: Install Qt 6 on selected hosts
+  hosts: qt_targets
 
   gather_facts: yes
   remote_user:  usadmin

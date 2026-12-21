@@ -167,6 +167,7 @@
   when: us3_gcc_toolset_modulefile
 
 - name: Install, configure and compile us3
+  when: not us_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
   become: false
   block:
     - name: Install git dependency RedHat
@@ -281,7 +282,6 @@
     - name: Stop on makeall.sh build errors
       ansible.builtin.include_tasks: makeall-check.yml
 
-  when: not us_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
 - name: Check if us_somo already installed, using /opt/ultrascan3/bin/us3_somo as a proxy
   ansible.builtin.stat:
@@ -289,6 +289,7 @@
   register: us_somo_installed_details
 
 - name: Install, configure and compile us_somo
+  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
   become: false
   block:
     - name: Clean up build_somo.stdout, .stderr
@@ -383,7 +384,6 @@
         - us_somo.sh
         - us_env.sh
 
-  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
 - name: In-place rebuild, give /opt/ultrascan3/bin its own owner and group back # noqa: risky-file-permissions
   ansible.builtin.file:

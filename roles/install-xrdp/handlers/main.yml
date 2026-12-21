@@ -1,6 +1,7 @@
 ---
 # xrdp.service requires xrdp-sesman.service, so this restarts xrdp as well
-- name: restart xrdp-sesman
+- name: Restart xrdp-sesman
+  listen: restart xrdp-sesman
   ansible.builtin.service:
     name: xrdp-sesman
     state: restarted

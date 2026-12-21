@@ -2,7 +2,7 @@
 - name: Build and install MPICH from source
   hosts: SETHOSTS
   remote_user: usadmin
-  become: yes
+  become: true
 
   vars:
       mpich_version: "v4.2.3"

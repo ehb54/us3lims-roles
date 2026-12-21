@@ -218,7 +218,7 @@ The steps, run from the control host in this repository (as for the install play
    sudo -u us3 git -C ~us3/us3-nodb rev-parse --abbrev-ref HEAD
    grep QTDIR /etc/modulefiles/ultrascan/gui-build
    ```
-2. Put the host in the `hosts:` line of `upgrade-qt-playbook.yml`.
+2. Add the intended host to the `qt_targets` inventory group. Both `upgrade-qt-playbook.yml` and `install-qt6-playbook.yml` use that group. Verify the host list with `ansible-playbook upgrade-qt-playbook.yml --list-hosts`. Use the same `--limit` for verification and execution if the group contains other hosts.
 3. Without `run=1` the play changes nothing: it prints the OS, Qt, Qwt, MariaDB, OpenSSL, PHP and MPI versions and the free space, and refuses what the run would refuse. Use the branch from step 1, and `-m64` for `-march=native` on a VM where `-march=native` fails:
    ```
    ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='BRANCH'" -e "qt_major_version=6.12" -e "qt_version=6.12.0" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true"

@@ -17,7 +17,7 @@
   failed_when: not db_config_details.stat.exists
 
 # needed for backup to run
-- name: Check if {{ user_home }}/us3/lims/bin/listen-config.php exists
+- name: Check for the LIMS listener configuration
   ansible.builtin.stat:
     path: "{{ user_home }}/us3/lims/bin/listen-config.php"
   register: listen_config_details

@@ -54,7 +54,12 @@
     pids=$(php {{ user_home | quote }}/us3/lims/bin/services.php status | awk '$3 == "running" { print $2 }') || exit 1
     [ -n "$pids" ] || exit 0
     boot=$(awk '/^btime/ { print $2 }' /proc/stat); hz=$(getconf CLK_TCK)
-    started=$(for p in $pids; do t=$(sed 's/.*) //' /proc/$p/stat 2>/dev/null | awk '{ print $20 }') && [ -n "$t" ] && echo $((boot + t / hz)); done | sort -n | head -1)
+    started=$(
+      for p in $pids; do
+        t=$(sed 's/.*) //' /proc/$p/stat 2>/dev/null | awk '{ print $20 }') &&
+          [ -n "$t" ] && echo $((boot + t / hz))
+      done | sort -n | head -1
+    )
     newest=$(stat -c %Z {{ user_home }}/us3/lims/.us3lims.ini /etc/php.d/*mysql*.ini 2>/dev/null | sort -n | tail -1)
     [ -n "$started" ] && [ -n "$newest" ] && [ "$newest" -ge "$started" ] && echo stale || true
   register: lims_listen_stale

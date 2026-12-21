@@ -1,19 +1,19 @@
 apache_user: us3
 apache_group: "{{ www_user }}"
-www_base: "/srv/www/htdocs" 
+www_base: "/srv/www/htdocs"
 www_uslims: "{{ www_base }}/uslims3"
 www_common: "{{ www_base }}/common"
 ssl_key_path: "/etc/letsencrypt/live/{{ server_name }}/privkey.pem"
-ssl_cert_path: "/etc/letsencrypt/live/{{ server_name }}/fullchain.pem" 
-ssl_self_base_path: "/etc/httpd/ssl" 
-ssl_self_key_path: "{{ ssl_self_base_path }}/self-priv.key" 
-ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key" 
-ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key" 
+ssl_cert_path: "/etc/letsencrypt/live/{{ server_name }}/fullchain.pem"
+ssl_self_base_path: "/etc/httpd/ssl"
+ssl_self_key_path: "{{ ssl_self_base_path }}/self-priv.key"
+ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key"
+ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key"
 server_admin: "{{ admin_email }}"
-server_name: "{{ hostname }}" 
+server_name: "{{ hostname }}"
 self_signed: "{{ lims_server_self_signed | default('no') }}"
-certbot_admin_email: "{{ admin_email }}" 
-certbot_create_if_missing: true 
-certbot_create_method: 'standalone' 
+certbot_admin_email: "{{ admin_email }}"
+certbot_create_if_missing: true
+certbot_create_method: 'standalone'
 certbot_create_standalone_stop_services: "{{ lims_server_certbot_services | default('httpd') }}"
 certbot_certs: "{{ lims_server_certificates | default([{'domains': [server_name]}]) }}"

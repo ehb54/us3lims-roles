@@ -1,5 +1,6 @@
 ---
-- name: reload firewalld
+- name: Reload firewalld
+  listen: reload firewalld
   ansible.builtin.service:
     name: firewalld
     state: reloaded

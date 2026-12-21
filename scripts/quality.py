@@ -49,13 +49,6 @@ if __name__ == "__main__":
         subprocess.run(["ansible-playbook", "--syntax-check", "-i",
                         "example-host,lims_servers,SETHOSTS,", play], check=True)
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)
-    rules = (
-        "command-instead-of-module,command-instead-of-shell,fqcn,ignore-errors,"
-        "no-changed-when,no-handler,no-jinja-when,no-log-password,no-relative-paths,"
-        "package-latest,partial-become,risky-file-permissions,risky-octal,"
-        "risky-shell-pipe,shell,syntax-check,latest,inline-env-var,no-free-form,"
-        "literal-compare,deprecated-module,deprecated-local-action"
-    )
     scenario = Path("molecule/default")
     checks = sorted(path for path in scenario.rglob("*.yml") if path.name != "molecule.yml")
-    subprocess.run(["ansible-lint", "--offline", "-t", rules, *production_files(), *checks], check=True)
+    subprocess.run(["ansible-lint", "--offline", *production_files(), *checks], check=True)

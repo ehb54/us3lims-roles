@@ -28,6 +28,7 @@
 
 - name: Fail on makesomo.sh's build errors
   ansible.builtin.fail:
-    msg: "makesomo.sh failed: {{ us3_makesomo_problems | join('; ') }}. Its output is in {{ us3_makesomo_out | default('/opt/ultrascan3/build_somo') }}.stdout and
-      .stderr."
+    msg: >-
+      makesomo.sh failed: {{ us3_makesomo_problems | join('; ') }}.
+      Its output is in {{ us3_makesomo_out | default('/opt/ultrascan3/build_somo') }}.stdout and .stderr.
   when: us3_makesomo_problems | length > 0

@@ -7,8 +7,8 @@
 
     - name: pw
       prompt: 'Encryption password [paste from pass {{ pass_from }}] '
-      private: yes
-      confirm: yes
+      private: true
+      confirm: true
 
   gather_facts: yes
   remote_user:  usadmin
@@ -62,8 +62,6 @@
           ansible.builtin.file:
             path: '{{ tmp_pass_file }}'
             state: absent
-
-  roles:
 
   ## vars: on a play takes a mapping, not a sequence -- every entry here
   ## was written as "- key: value", a list of one-key mappings, which

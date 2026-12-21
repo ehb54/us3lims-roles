@@ -1,5 +1,6 @@
 ---
-- name: restart apache
+- name: Restart apache
+  listen: restart apache
   ansible.builtin.service:
     name: httpd
     state: restarted

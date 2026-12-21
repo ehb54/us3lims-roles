@@ -92,8 +92,6 @@
     register: rasmolinfo
   - debug: var=rasmolinfo.stdout_lines
 
-  roles:
-
   vars:
     ultrascan_path:    "/opt/ultrascan3"
     us3_path:          "/home/us3"

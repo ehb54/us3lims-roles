@@ -1,5 +1,5 @@
-cluster_name: localhost 
-control_machine: localhost 
+cluster_name: localhost
+control_machine: localhost
 cores: "{{ slurm_cores }}"
 slurm_md5: "{{ lims_server_slurm_md5 | default('none') }}"
 slurm_sha1: 'none'

@@ -1,5 +1,5 @@
 ---
-- name: Check if qwt already installed, using /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so as a proxy
+- name: Check for the installed Qwt library
   ansible.builtin.stat:
     path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so
   register: qwt_installed_details
@@ -10,8 +10,9 @@
   when: gcc_toolset_version is not defined
 
 - name: Install, configure and compile qwt
+  when: not qwt_installed_details.stat.exists or qt_force_rebuild is defined
   block:
-    - name: Check if qwt-{{ qwt_version }}.tar.bz2 is downloaded
+    - name: Check for the Qwt source archive
       ansible.builtin.stat:
         path: /opt/qwt-{{ qwt_version }}.tar.bz2
       register: qwt_src_details
@@ -30,7 +31,7 @@
         state: absent
       when: qt_force_rebuild is defined
 
-    - name: Check if qwt-{{ qwt_version }}.tar.bz2 is extracted
+    - name: Check for extracted Qwt sources
       ansible.builtin.stat:
         path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/qwt.pro
       register: qwt_src_extracted_details
@@ -94,5 +95,3 @@
 #        chdir: /tmp/qwt-{{ qwt_version }}
 #        cmd: make install
 #      when: false == true
-
-  when: not qwt_installed_details.stat.exists or qt_force_rebuild is defined

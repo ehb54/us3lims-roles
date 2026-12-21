@@ -21,15 +21,16 @@
 # code while the site's data stayed behind.
 
 - name: Check the release identity before checkout
+  when: site_release is defined
   block:
-    - name: "{{ release_gate_label }}: refuse to continue without site_release_version"
+    - name: Require a declared release version for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           site_release is '{{ site_release }}' but site_release_version is not set. Set it to the
           VERSION that ref carries (e.g. 4.2.0); each checkout's VERSION file is checked against it.
       when: site_release_version | default('') | string | length == 0
 
-    - name: "{{ release_gate_label }}: refuse to continue if the upcoming pull disagrees with site_release"
+    - name: Reject a conflicting checkout target for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           {{ release_gate_label }} is about to be pulled to
@@ -38,14 +39,14 @@
           own branch variable needs to track site_release, or site_release
           needs updating to match what this run actually intends to pull.
       when: release_gate_branch is defined and release_gate_branch != site_release
-    - name: "{{ release_gate_label }}: check whether a checkout already exists"
+    - name: Check for an existing checkout for {{ release_gate_label }}
       ansible.builtin.stat:
         path: "{{ release_gate_dest }}/.git"
       register: release_gate_git_dir
 
-    - name: "{{ release_gate_label }}: read the branch or tag currently checked out"
+    - name: Read the current branch or tag for {{ release_gate_label }}
       ansible.builtin.command:
-        argv: [ git, -C, "{{ release_gate_dest }}", rev-parse, --abbrev-ref, HEAD ]
+        argv: [git, -C, "{{ release_gate_dest }}", rev-parse, --abbrev-ref, HEAD]
       register: release_gate_current
       changed_when: false
       ## An instance checkout may not be in root's safe.directory, and its ref isn't compared.
@@ -56,9 +57,9 @@
     ## A detached HEAD (checked out to a tag, not a branch) reads back
     ## literally as "HEAD" from rev-parse --abbrev-ref -- fall back to an
     ## exact-match describe so a tag-pinned release still compares cleanly.
-    - name: "{{ release_gate_label }}: resolve a detached HEAD to its tag"
+    - name: Resolve the detached HEAD to a tag for {{ release_gate_label }}
       ansible.builtin.command:
-        argv: [ git, -C, "{{ release_gate_dest }}", describe, --tags, --exact-match ]
+        argv: [git, -C, "{{ release_gate_dest }}", describe, --tags, --exact-match]
       register: release_gate_current_tag
       changed_when: false
       failed_when: false
@@ -78,14 +79,14 @@
     ## about preferring the branch name instead). Reading it here is the
     ## same "read a deployed VERSION" signal, just checked before the pull
     ## that would otherwise silently move a drifted checkout.
-    - name: "{{ release_gate_label }}: read the checkout's own VERSION file"
+    - name: Read the VERSION file for {{ release_gate_label }}
       ansible.builtin.slurp:
         src: "{{ release_gate_dest }}/VERSION"
       register: release_gate_version_file
       failed_when: false
       when: release_gate_git_dir.stat.exists
 
-    - name: "{{ release_gate_label }}: refuse to continue if the checkout has no readable VERSION"
+    - name: Require a readable VERSION file for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           {{ release_gate_dest }} has no readable VERSION file. Every repo
@@ -96,7 +97,7 @@
         - release_gate_git_dir.stat.exists
         - release_gate_version_file.content is not defined
 
-    - name: "{{ release_gate_label }}: refuse to continue if the checkout's VERSION disagrees with site_release_version"
+    - name: Reject a mismatched release version for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           {{ release_gate_dest }}'s VERSION file says
@@ -107,14 +108,14 @@
           {% set want = site_release_version | string | regex_replace('[^0-9.].*$', '') %}
           {{ 'The checkout is newer than declared: declare the release this host runs.'
              if have != '' and want != '' and have is version(want, '>')
-             else 'Usually the host has not been upgraded to that release yet (upgrade it first, or declare the release it runs); otherwise the checkout is stale (a force-push or a rebase landed something else).' }}
+             else 'Check the installed release and verify that the checkout is current.' }}
       when:
         - release_gate_git_dir.stat.exists
         - release_gate_version_file.content is defined
         - (release_gate_version_file.content | b64decode | trim) != (site_release_version | string)
         - not release_gate_at_least | default(false) | bool
 
-    - name: "{{ release_gate_label }}: refuse to continue if the checkout's VERSION is older than site_release_version"
+    - name: Reject an older release version for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           {{ release_gate_dest }}'s VERSION file says
@@ -125,9 +126,11 @@
         - release_gate_git_dir.stat.exists
         - release_gate_version_file.content is defined
         - release_gate_at_least | default(false) | bool
-        - (release_gate_version_file.content | b64decode | trim | regex_replace('[^0-9.].*$', '')) is version(site_release_version | string | regex_replace('[^0-9.].*$', ''), '<')
+        - >-
+          (release_gate_version_file.content | b64decode | trim | regex_replace('[^0-9.].*$', ''))
+          is version(site_release_version | string | regex_replace('[^0-9.].*$', ''), '<')
 
-    - name: "{{ release_gate_label }}: refuse to continue if the host is not on site_release"
+    - name: Require the declared release ref for {{ release_gate_label }}
       ansible.builtin.fail:
         msg: >-
           {{ release_gate_dest }} is on
@@ -140,4 +143,3 @@
         - release_gate_git_dir.stat.exists
         - not release_gate_version_only | default(false) | bool
         - (release_gate_current_tag.stdout | default(release_gate_current.stdout)) != site_release
-  when: site_release is defined
