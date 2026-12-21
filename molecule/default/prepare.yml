@@ -8,6 +8,16 @@
         path: /var/lib/mysql/mysql.sock
         timeout: 60
 
+    - name: Require an obsolete hostname account on the running fixture
+      ansible.mysql.mysql_query:
+        login_unix_socket: /var/lib/mysql/mysql.sock
+        login_user: root
+        config_file: ""
+        query: SELECT COUNT(*) AS n FROM mysql.user WHERE User='gfac' AND Host='retired.example.invalid'
+      register: obsolete
+      changed_when: false
+      failed_when: obsolete.query_result[0][0].n != 1
+
     - name: Provide a minimal SQL tree and dbutils template
       ansible.builtin.copy:
         src: fixtures/

@@ -21,6 +21,7 @@ curl -fsSL --retry 3 "https://raw.githubusercontent.com/ehb54/us3lims_gridctl/$r
   -o "$work/set_cluster_authorizations.php"
 echo "c305118909d2ea108f11bbe558a15025aed0b028c81bcfd45fef00b8669731d7  $work/set_cluster_authorizations.php" | shasum -a 256 -c -
 image="lims-roles-molecule:el$el"
+cp molecule/default/start-database.sh "$work/"
 docker build --build-arg EL="$el" -t "$image" -f molecule/default/Dockerfile "$work"
 export MOLECULE_SERVER="lims-roles-el$el-$$"
 container=$(docker run -d --network none --name "$MOLECULE_SERVER" "$image")

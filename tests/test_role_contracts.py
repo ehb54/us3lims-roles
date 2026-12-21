@@ -123,6 +123,69 @@ class RoleContracts(unittest.TestCase):
                 "expected": not existing,
             })
 
+    def test_database_provisioning_is_reachable(self):
+        # Molecule starts at provision.yml. Follow the actual server imports up
+        # to that boundary so a disconnected but individually green role fails.
+        server = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        database = load("roles/config-lims-database/tasks/main.yml")
+
+        def import_position(tasks, action, target):
+            matches = [i for i, task in enumerate(tasks) if task.get(action) == target]
+            self.assertEqual(len(matches), 1, target)
+            self.assertNotIn("when", tasks[matches[0]])
+            return matches[0]
+
+        import_position(server, "ansible.builtin.import_role", {"name": "config-lims-database"})
+        provision = import_position(database, "ansible.builtin.import_tasks", "provision.yml")
+        start = next(i for i, t in enumerate(database) if "ansible.builtin.systemd_service" in t)
+        self.assertLess(start, provision)
+
+    def test_preflight_decisions(self):
+        block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        call = next(t for t in block if t.get("vars", {}).get("lims_maintenance_operation") == "preflight")
+        for installed, pending, upgrade, no_lims, expected in [
+            (True, False, False, False, True), (False, False, False, False, False),
+            (True, True, False, False, False), (True, False, True, False, False),
+            (True, False, False, True, False),
+        ]:
+            check_tasks([
+                {"ansible.builtin.set_fact": {"checked": True}, "when": call["when"]},
+                {"ansible.builtin.assert": {"that": "(checked is defined) == expected"}},
+            ], {
+                "uslims_upgrade_preflight_script": {"stat": {"exists": installed}},
+                "lims_fresh_install_pending": {"stat": {"exists": pending}},
+                "lims_os_upgrade": upgrade, "NO_LIMS": no_lims, "expected": expected,
+            })
+
+    def test_preflight_refusals(self):
+        # Exercise the real summary parser and every refusal without contacting systemd.
+        checks = load("roles/lims_maintenance/tasks/check.yml")
+        parser = next(t for t in checks if "lims_preflight_fails" in t.get("ansible.builtin.set_fact", {}))
+        refusals = [t for t in checks if "ansible.builtin.fail" in t]
+        for rc, message, pending, inputs, instances, legacy, error in [
+            (0, "", 0, 0, 0, False, None),
+            (1, "[FAIL ] bad host", 0, 0, 0, False, "failures that need the operator"),
+            (1, "[FAIL ] bad instance", 0, 0, 1, False, None),
+            (3, "[input] timezone", 0, 1, 0, False, "settings it cannot choose"),
+            (0, "[todo ] conversion", 1, 0, 0, False, "work not yet done"),
+            (0, "[todo ] conversion", 1, 0, 0, True, None),
+            (1, "[FAIL ] the gfac account cannot ALTER", 0, 0, 0, False, "work not yet done"),
+            (1, "the host is not idle", 0, 0, 0, False, "still not idle"),
+        ]:
+            with self.subTest(message=message, legacy=legacy):
+                summary = (f"SUMMARY failures={int(rc == 1)} pending={pending} "
+                           f"input={inputs} instance_failures={instances}")
+                output = check_tasks([parser, *refusals], {
+                    "uslims_upgrade_preflight_result": {
+                        "rc": rc, "stdout_lines": [message, summary],
+                        "stdout": message + "\n" + summary, "stderr": message,
+                    },
+                    "lims_pre_430": legacy, "lims_preflight_done": "restored",
+                    "site_release_version": "4.2.0" if legacy else "4.3.0-dev",
+                }, 2 if error else 0)
+                if error:
+                    self.assertIn(error, output)
+
     def test_maintenance_contract(self):
         snapshots = load("roles/lims_maintenance/vars/main.yml")["lims_maintenance_snapshots"]
         for path, operation, suffix in [

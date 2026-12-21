@@ -22,7 +22,20 @@ provisioner:
         hostname: fixture.invalid
         admin_email: operator@example.invalid
         branch: fixture
-        admin_users: []
+        admin_users:
+          - user: fixture_admin
+            fname: Test
+            lname: "O'Brien"
+            email: admin@example.invalid
+            activated: 1
+            password: fixture-seed
+            organization: Fixture
+            address: Test
+            city: Test
+            state: TX
+            zip: "00000"
+            country: US
+            phone: "000"
         root_db_pass: 'fixture-only!'
         www_user: us3
         org_name: "Example's Site"
@@ -35,7 +48,7 @@ provisioner:
         submit_dir: /srv/fixture/
         class_dir_p: /srv/common/
         lims_enable_gmp: true
-        lims_pre_430: "{{ 'el8-' in inventory_hostname }}"
+        site_release_version: "{{ '4.2.0' if 'el8-' in inventory_hostname else '4.3.0-dev' }}"
         qt_version: "{{ '5.15.19' if lims_pre_430 | bool else '6.12.0' }}"
         qwt_version: "6.3.0"
         lims_admin_public_keys:

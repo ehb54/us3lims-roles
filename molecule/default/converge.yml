@@ -3,6 +3,15 @@
   hosts: all
   gather_facts: false
   tasks:
+    - name: Derive the release profile using the production checkout gate
+      ansible.builtin.include_role:
+        name: release-gate
+        tasks_from: checkouts.yml
+
+    - name: Require the intended release profile
+      ansible.builtin.assert:
+        that: (lims_pre_430 | bool) == ('el8-' in inventory_hostname)
+
     - name: Validate fixture administrators
       ansible.builtin.include_role:
         name: config-lims-admin

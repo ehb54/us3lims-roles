@@ -1,0 +1,108 @@
+---
+- name: Read seed, injected administrator and account state before failure tests
+  ansible.mysql.mysql_query:
+    query:
+      - SELECT id, account_enabled FROM newus3.people WHERE id=42
+      - SELECT username, lname, email, activated, userlevel FROM newus3.people WHERE username='fixture_admin'
+      - SELECT COUNT(*) AS n FROM mysql.user WHERE User='root' AND Host!='localhost'
+      - SELECT COUNT(*) AS n FROM mysql.user WHERE User='gfac' AND Host='retired.example.invalid'
+      - SELECT COUNT(*) AS n FROM us3.jobs
+  register: database
+
+- name: Verify imported data and account cleanup
+  ansible.builtin.assert:
+    that:
+      - >-
+        database.query_result[0] == [{'id': 42, 'account_enabled': 1}]
+      - database.query_result[1] | length == 1
+      - database.query_result[1][0].lname == "O'Brien"
+      - database.query_result[1][0].email == admin_users[0].email
+      - database.query_result[1][0].activated == 1 and database.query_result[1][0].userlevel == 5
+      - database.query_result[2][0].n == 0
+      - database.query_result[3][0].n == 0
+      - database.query_result[4][0].n == 0
+
+- name: Write and read an application row as each client
+  ansible.mysql.mysql_query:
+    login_user: "{{ item.user }}"
+    login_password: "{{ lookup('ansible.builtin.vars', item.password_var) }}"
+    query:
+      - "INSERT INTO {{ item.table }} (id) VALUES (88)"
+      - "SELECT id FROM {{ item.table }} WHERE id=88"
+      - "DELETE FROM {{ item.table }} WHERE id=88"
+  loop:
+    - {user: new_us3user, password_var: us3_db_pass, table: newus3.people}
+    - {user: us3php, password_var: us3php_db_pass, table: us3.jobs}
+    - {user: gfac, password_var: gbl_db_pass, table: gfac.jobs}
+  register: writes
+  failed_when: writes.query_result[1][0].id != 88
+
+# Check the server's permission error specifically. A failed connection,
+# missing table or invalid query cannot satisfy these negative cases.
+- name: Refuse schema changes outside each application account's scope
+  ansible.mysql.mysql_query:
+    login_user: "{{ item.user }}"
+    login_password: "{{ lookup('ansible.builtin.vars', item.password_var) }}"
+    query: "ALTER TABLE {{ item.table }} ADD COLUMN forbidden INT"
+  loop:
+    - {user: us3php, password_var: us3php_db_pass, table: us3.jobs}
+    - {user: gfac, password_var: gbl_db_pass, table: newus3.people}
+  register: denied
+  failed_when: denied.msg | default('') is not search('1142.*ALTER command denied')
+  changed_when: false
+
+- name: Require dispatch schema management on 4.3 only
+  ansible.mysql.mysql_query:
+    login_user: gfac
+    login_password: "{{ gbl_db_pass }}"
+    query: "{{ item }}"
+  loop:
+    - CREATE TABLE gfac.dispatch_fixture (id INT)
+    - ALTER TABLE gfac.jobs ADD COLUMN fixture INT
+    - CREATE INDEX fixture_idx ON gfac.jobs (id)
+  register: ddl
+  failed_when: >-
+    ((ddl.msg | default('') is not search('1142.*command denied'))
+    if lims_pre_430 | bool else ddl.query_result is not defined)
+
+# The directory and all later scripts must be valid. The first statement
+# proves the client ran. A second marker detects continuation after an error.
+- name: Stage a release with an error inside the first SQL file
+  ansible.builtin.copy:
+    dest: "/home/us3/lims/database/sql/{{ item.file }}"
+    content: "{{ item.sql }}\n"
+    mode: "0644"
+  loop:
+    - file: us3_notice/us3_notice.sql
+      sql: "CREATE TABLE import_started (id INT); INVALID SQL;"
+    - {file: newus3/newus3.sql, sql: "CREATE TABLE continued_after_error (id INT);"}
+    - {file: gfac/gfac.sql, sql: "SELECT 1;"}
+    - {file: uslims3_global/global.sql, sql: "SELECT 1;"}
+    - {file: us3.sql, sql: "SELECT 1;"}
+
+- name: Require a failed import to stop immediately and clean up
+  block:
+    - name: Import the broken release
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: create-database.yml
+      vars:
+        first_install: true
+        admin_users: []
+
+    - name: Fail if the import hid the SQL error
+      ansible.builtin.fail:
+        msg: Broken release accepted
+  rescue:
+    - name: Require failure at the schema loader
+      ansible.builtin.assert:
+        that: ansible_failed_task.action == 'ansible.builtin.shell' and lims_import_dir.path is defined
+
+- name: Check which SQL files actually ran
+  ansible.mysql.mysql_query:
+    query: >-
+      SELECT table_name AS marker FROM information_schema.tables
+      WHERE (table_schema='us3_notice' AND table_name='import_started')
+         OR (table_schema='newus3' AND table_name='continued_after_error')
+  register: markers
+  failed_when: markers.query_result[0] | map(attribute='marker') | list != ['import_started']

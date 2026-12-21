@@ -9,6 +9,15 @@
       login_password: "{{ root_db_pass }}"
       config_file: ""
   tasks:
+    - name: Derive the release profile using the production checkout gate
+      ansible.builtin.include_role:
+        name: release-gate
+        tasks_from: checkouts.yml
+
+    - name: Require the intended release profile
+      ansible.builtin.assert:
+        that: (lims_pre_430 | bool) == ('el8-' in inventory_hostname)
+
     - name: Verify the site account, platform settings and configuration preservation
       ansible.builtin.import_tasks: tasks/site.yml
 
@@ -22,23 +31,8 @@
         path: /home/us3/lims/database/utils/db_config.php
       register: config
 
-    - name: Exercise cleanup on an invalid schema import
-      block:
-        - name: Simulate an import from an incomplete release tree
-          ansible.builtin.include_role:
-            name: config-lims-database
-            tasks_from: create-database.yml
-          vars:
-            first_install: true
-            user_home: /missing-release
-
-        - name: Fail if the import was accepted
-          ansible.builtin.fail:
-            msg: Broken release tree accepted
-      rescue:
-        - name: Require failure at the schema loader
-          ansible.builtin.assert:
-            that: ansible_failed_task.action == 'ansible.builtin.shell' and lims_import_dir.path is defined
+    - name: Verify imports and application permissions
+      ansible.builtin.import_tasks: tasks/database.yml
 
     - name: Look for abandoned imports
       ansible.builtin.find:
@@ -55,23 +49,8 @@
           - config.stat.checksum == before_config.stat.checksum
           - imports.matched == 0
 
-    - name: Read the original seed, account status and installed grants
-      ansible.mysql.mysql_query:
-        query:
-          - SELECT id, account_enabled FROM newus3.people
-          - SELECT COUNT(*) AS n FROM mysql.user WHERE User = 'root' AND Host != 'localhost'
-          - SELECT COUNT(*) AS n FROM mysql.user WHERE User = 'new_us3user' AND Host = 'localhost'
-          - SELECT COUNT(*) AS n FROM us3.jobs
-      register: database
-
-    - name: Require the seed, release SQL source imports and local accounts
-      ansible.builtin.assert:
-        that:
-          - >-
-            database.query_result[0] == [{'id': 42, 'account_enabled': 1}]
-          - database.query_result[1][0].n == 0
-          - database.query_result[2][0].n == 1
-          - database.query_result[3][0].n == 0
+    - name: Verify the production maintenance block
+      ansible.builtin.import_tasks: tasks/maintenance.yml
 
     - name: Require refusal of ambiguous snapshot recovery
       block:
@@ -102,7 +81,7 @@
 
     - name: Verify that recovery preserved the original schedule
       ansible.builtin.assert:
-        that: after_refusal.content == schedule.content
+        that: after_refusal.content == original.content
 
     - name: Exercise cluster assignment for independent instances
       ansible.builtin.import_tasks: tasks/clusters.yml

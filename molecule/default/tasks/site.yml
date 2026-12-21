@@ -32,6 +32,21 @@
       - overlay.stat.exists == (not lims_pre_430 | bool)
       - lims_pre_430 | bool or overlay.stat.mode == '2750'
 
+- name: Evaluate nonsecret fields from the rendered PHP configuration
+  ansible.builtin.command:
+    argv:
+      - php
+      - -r
+      - >-
+        require "/home/us3/lims/database/utils/db_config.php";
+        echo implode("\n", [$dbhost, $backup_host, $backup_email_address, $sql_branch, $utils_branch]);
+  register: rendered
+  changed_when: false
+
+- name: Require complete substitutions including overlapping host tokens
+  ansible.builtin.assert:
+    that: rendered.stdout_lines == ['localhost', hostname, admin_email, branch, branch]
+
 - name: Simulate an operator edit after the first installation
   ansible.builtin.lineinfile:
     path: /home/us3/lims/database/utils/db_config.php
