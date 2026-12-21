@@ -1,15 +1,5 @@
 ---
 # template playbook for applying a limited number of roles after updates
-# acacemic/public hosts
-# - hosts:        demeler9 demeler4host latrobe juelichhost umn konstanz
-# - hosts:        demeler9 latrobe umn konstanz
-# - hosts:        demeler4host demeler9
-# - hosts: coriolishost hexalepychost allerganhost alcamihost bayerhost catalenthost zentriforce1host zentriforce2host
-# - hosts: coriolishost hexalepychost allerganhost catalenthost zentriforce1host zentriforce2host
-# - hosts: coriolishost hexalepychost allerganhost catalenthost zentriforce1host zentriforce2host demeler9 demeler4host latrobe juelichhost umn konstanz demeler1 demeler3host demeler2host
-# - hosts: demeler9
-# - hosts: sonarqubehost
-# - hosts: demeler3
 - name: Install Fail2ban on the selected hosts
   hosts: insmed
   gather_facts: true

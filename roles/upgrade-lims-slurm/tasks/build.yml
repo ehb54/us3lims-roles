@@ -28,8 +28,9 @@
       ansible.builtin.shell:
         cmd: >-
           umask 022 &&
-          rpmbuild -ta {{ '--with cgroupv2 ' if (ansible_facts['distribution_major_version'] | int) >= 10 else '' }}--define "_topdir {{ slurm_build_root }}/rpmbuild-{{
-          slurm_ver }}"
+          rpmbuild -ta
+          {{ '--with cgroupv2' if (ansible_facts['distribution_major_version'] | int) >= 10 else '' }}
+          --define "_topdir {{ slurm_build_root }}/rpmbuild-{{ slurm_ver }}"
           {{ slurm_build_root }}/slurm-{{ slurm_ver }}.tar.bz2 > {{ slurm_build_root }}/rpmbuild-{{ slurm_ver }}.log 2>&1 &&
           touch {{ slurm_build_root }}/rpmbuild-{{ slurm_ver }}/BUILT ||
           { tail -25 {{ slurm_build_root }}/rpmbuild-{{ slurm_ver }}.log; exit 1; }

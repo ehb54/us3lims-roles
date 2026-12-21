@@ -125,8 +125,11 @@
 - name: Install in cronic (skipped if deliberately disabled or already present at a site-chosen time -- see the checks above)
   ansible.builtin.lineinfile:
     path: /etc/crontab
-    regexp: '^10 0 \* \* \* root /usr/bin/cronic php {{ (user_home ~ "/us3/lims/database/utils/uslims_daily_backup.php /home/us3/lims/database/utils/db_config_aucsol.php")
-      | regex_escape }}$'
-    line: "10 0 * * * root /usr/bin/cronic php {{ user_home }}/us3/lims/database/utils/uslims_daily_backup.php /home/us3/lims/database/utils/db_config_aucsol.php"
+    regexp: '^10 0 \* \* \* root /usr/bin/cronic php {{ backup_arguments | regex_escape }}$'
+    line: "10 0 * * * root /usr/bin/cronic php {{ backup_arguments }}"
     insertafter: "^# Ansible: daily backup$"
+  vars:
+    backup_arguments: >-
+      {{ user_home }}/us3/lims/database/utils/uslims_daily_backup.php
+      /home/us3/lims/database/utils/db_config_aucsol.php
   when: daily_backup_disabled.rc != 0 and daily_backup_present.rc != 0

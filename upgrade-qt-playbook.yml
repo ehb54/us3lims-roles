@@ -2,39 +2,12 @@
 # initial upgrade playbook, carefully add capabilities
 - name: Upgrade Qt on selected hosts
   hosts: qt_targets
-## done after llvm/clang
-## umontanahost  demeler9host
-
-# to do separately canterbury2host
-## done:
-## ndsu, catalent, umn, latrobe, juelich, demeler2, hexalepyc, hexalryzen, konstanzhost, novavaxhost, rochehost, pennstatehost, zentriforce1host, zentriforce2host
-
   gather_facts: true
   remote_user: usadmin
   become: true
 
   pre_tasks:
-#  - name: System details
-#    debug: msg="{{ item }}"
-#    with_items:
-#      - "{{ ansible_os_family }}"
-#      - "{{ ansible_distribution }}"
-#      - "{{ ansible_distribution_version }}"
-#      - "{{ ansible_distribution_major_version }}"
-
-## cli example, but double check esp. user_home, us3_branch & optimization
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='release-2024-Q4'" -e "qt_force_rebuild=1" -e "user_home='/home'" -e "install_commercial=XXXtrue or falseXXX" -e "run=1"
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='main'" -e "qt_force_rebuild=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
-## qwt-only upgrade, keeping the installed qt (add -e "qt_version='X'" if it is not the qt_version below):
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='main'" -e "keep_qt=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
-## build a branch that is only in a fork (us3_repo defaults to https://github.com/ehb54/ultrascan3.git):
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_repo='https://github.com/OWNER/ultrascan3.git'" -e "us3_branch='X'" -e "qt_force_rebuild=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
-## Qt 5 to Qt 6.12 on an EL8 host, without an OS upgrade (ultrascan-tickets#1463): keeps the ultrascan3 checkouts and
-## recompiles them in place (us3_branch = the branch they are on; LIMS 4.3.0 or later). README "Qt 5 to Qt 6 without an OS upgrade".
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='X'" -e "qt_major_version=6.12" -e "qt_version=6.12.0" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
-## back to Qt 5, still installed in /opt (no Qt build; ultrascan3 recompiled in place again):
-## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='X'" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
-
+    # See README.md for the in-place upgrade and rollback commands.
     - name: Usage
       ansible.builtin.debug:
         msg: |
@@ -47,10 +20,10 @@
           _________________________ : add -e "qt_version='X'" if the installed qt is not {{ qt_version }}
           -e "in_place=1"           : keep the ultrascan3 checkouts at their commit and recompile them in place against this qt (idles the LIMS while it runs)
           _________________________ : required for qt 6, not with qt_force_rebuild or keep_qt. us3_branch must name the branch the checkouts are on
-          -e "qt_major_version=X"   : qt major.minor, {{ qt_major_version }} by default; 6.12 for qt 6 (with qt_version 6.12.0 and in_place=1, LIMS 4.3.0 or later)
+          -e "qt_major_version=X"   : default {{ qt_major_version }}. Qt 6 requires 6.12, qt_version 6.12.0, in_place=1 and LIMS 4.3.0 or later
           -e "qt_version=X"         : qt version, {{ qt_version }} by default. qt 6 below EL10 is built with gcc-toolset-13, as are qwt and ultrascan3
           -e "us3_branch='X'"       : required branch specification. typically 'release-YYYY-Q#', perhaps 'master' on some systems
-          -e "us3_repo='X'"         : optional git url to clone ultrascan3 from, e.g. a fork that has us3_branch. default https://github.com/ehb54/ultrascan3.git
+          -e "us3_repo='X'"         : optional ultrascan3 repository URL. Default https://github.com/ehb54/ultrascan3.git
           -e "user_home='X'"        : required home directory specification. typically '/home', but some client system have alternate home
           -e "install_commercial=X" : required true or false, no quotes. If true, will install/update us_comproject icon
 
@@ -125,7 +98,8 @@
 
     - name: Validate keep_qt qt_version
       ansible.builtin.fail:
-        msg: "-e \"keep_qt=1\" keeps the installed qt, but /opt/qt-{{ qt_version }} is not installed. use -e \"qt_version='X'\" with the installed qt (the gui-build
+        msg: "-e \"keep_qt=1\" keeps the installed qt, but /opt/qt-{{ qt_version }} is not installed.
+          Use -e \"qt_version='X'\" with the installed qt (the gui-build
           modulefile has {{ qt_version_ref }})"
       when: keep_qt is defined and run is defined and not qt_keep_installed_details.stat.exists
 
@@ -147,7 +121,8 @@
     ## Qt 6 takes in_place: its tree must already build with Qt 6.
     - name: Validate in_place against qt_force_rebuild and keep_qt
       ansible.builtin.fail:
-        msg: "-e \"in_place=1\" keeps the ultrascan3 checkouts and rebuilds them in place; qt_force_rebuild and keep_qt move them aside and clone new ones. Use one
+        msg: "-e \"in_place=1\" keeps the ultrascan3 checkouts and rebuilds them in place;
+          qt_force_rebuild and keep_qt move them aside and clone new ones. Use one
           or the other."
       when: in_place is defined and (qt_force_rebuild is defined or keep_qt is defined)
 
@@ -167,7 +142,8 @@
 
     - name: In_place, refuse a host without them
       ansible.builtin.fail:
-        msg: "-e \"in_place=1\" recompiles the ultrascan3 checkouts this host has, but it has no {{ in_place_trees.results | rejectattr('stat.exists') | map(attribute='item')
+        msg: "-e \"in_place=1\" recompiles the ultrascan3 checkouts this host has, but it has no
+          {{ in_place_trees.results | rejectattr('stat.exists') | map(attribute='item')
           | join(', ') }}. Nothing was changed."
       when: in_place is defined and in_place_trees.results | rejectattr('stat.exists') | list | length > 0
 
@@ -208,7 +184,8 @@
       ansible.builtin.fail:
         msg: >-
           Qt {{ qt_version }} needs ultrascan3 4.3.0 or later (SOMO builds with Qt 6 from 4.3.0), but
-          {{ in_place_versions.results | map(attribute='item') | zip(in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode')
+          {{ in_place_versions.results | map(attribute='item')
+          | zip(in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode')
           | map('trim') | map('default', 'no VERSION file (older than 4.1.0)', true)) | map('join', ': ') | join(', ') }}.
           Upgrade the LIMS to 4.3.0 or later on Qt 5 first. Nothing was changed.
       when:
