@@ -52,6 +52,102 @@ does not delete an existing instance or exclude it from host-wide dbutils
 checks. Keep the setting in inventory for subsequent runs. Omitting it or
 setting it back to true restores the bundled Demo workflow.
 
+### Site database and authentication
+
+A new 4.3.0 installation can load one trusted dbutils export in place of
+Demo. Supply the following from protected inventory, using the digest from
+the approved export record.
+
+```yaml
+lims_install_demo: false
+lims_export:
+  file: /private/exports/export-full-source.invalid.tar
+  host: source.invalid
+  database: uslims3_Lab
+  sha256: "<approved SHA-256>"
+```
+
+Use the standard newus3 schema and web root. The installer checks the
+single metadata row, SQL and autoincrement files, repair list and table
+fingerprints before provisioning. dbutils owns the import and verifies the
+data. Only import trusted exports. They contain executable SQL and private
+data. Restrict access to the staging area and archive or remove the staged
+tar and extracted import directory under the site's retention policy.
+The site path never runs Demo password initialization. Remove `lims_export`
+after success. Keep `lims_install_demo: false` for maintenance. On partial
+failure, keep access closed, inspect the metadata, schema, docroot and
+dbutils output locally and recover from a consistent snapshot. Do not
+retry the import over a partial database.
+
+The standard LIMS sign-in uses email and password. For a PAM site, set
+`lims_enable_pam: true` before first rendering the instance base, provide
+the PHP PAM extension and host PAM configuration, and verify a mapped
+account. Existing base files are preserved. Administrator SSH public keys
+are independent of LIMS accounts. Test sign-in and instance isolation with
+a disposable account, submit one representative job and verify the result
+in LIMS before granting access. Keep credentials out of command lines,
+manifests and evidence.
+
+### Offline product conversion on EL8
+
+`convert.yml` covers the dbutils check and apply portion of the existing
+[upgrade procedure](UPGRADE-AND-INSTALL-MODEL.md). Rehearse on a restored
+4.2.0 clone. Stop writers, dispatch, services and scheduled jobs as the
+target dbutils README describes. Record a tested restore point including
+SQL, checkouts, configuration and schedules. Stage the target 4.3.0 refs
+and schema prerequisites on EL8, including all instance checkouts. Use the
+actual target ref, VERSION and Qt settings. Keep SELinux in the old layout's
+mode and leave `lims_os_upgrade` false.
+
+1. Set `lims_conversion_from: "4.2.0"` and run
+   `ansible-playbook -i inventory convert.yml --limit HOST -e lims_operation=conversion-check`.
+   Inspect the numeric summary and review the detailed `php uslims_upgrade.php --check`
+   locally. Resolve open input requests using the documented dbutils options.
+2. After review set `lims_restore_point` to the backup identifier and
+   `lims_conversion_approval` to the exact `inventory_hostname@site_release`.
+   Rerun with `-e lims_operation=conversion-apply`. This runs check, apply
+   and a final check under the shared installer lock. The identifier records
+   operator confirmation. Ansible cannot prove a backup is restorable.
+3. On failure keep writers stopped. Resolve the reported prerequisites or
+   restore the entire snapshot. After a clean check, restore only the previously
+   enabled jobs and services and test login and job completion. Remove the
+   approval variables. Schedule OS convergence separately.
+
+### Binary package operations
+
+The reusable `lims_packages` role accepts a resolved selection on an OL10
+x86_64 guest with Python 3.12, Qt 6 and LIMS 4.3.0. Invoke the role directly
+from a controlled installation play. The source server plays intentionally
+reject binary selections. Use the same role for individual packages and
+files from a previously verified, unpacked distribution.
+
+| Input | Meaning |
+| --- | --- |
+| `lims_install_method` | `package` or `bundle` |
+| `lims_packages_channel` | `development`, `nightly` or `release` |
+| `lims_packages_platform` | Manifest target with `id: ol10` and `architecture: x86_64` |
+| `lims_packages_root` | Absolute, root-controlled, immutable guest staging directory without symlinks |
+| `lims_packages_required` | Nonempty list of required component names from the installation profile |
+| `lims_packages_artifacts` | Selected records with unique `name`, relative `path`, approved `sha256` and `kind` of `rpm` or `runtime_archive` |
+
+Verify the distribution against an independently approved digest before
+staging. Pass only guest packages to this role. Supply the complete RPM
+dependency closure. The transaction disables external repositories and
+checks installed RPM files. Tar runtimes accept regular files and directories
+and install under `/opt/usiab/releases/<sha256>`. Repeated runs verify
+the file set, modes and contents. Activation, configuration and service
+checks must follow before a runtime is usable. An installed tree alone
+does not establish a complete server.
+
+A complete offline distribution needs one target-specific manifest covering
+the installer, controller dependencies, OS and runtime packages, application,
+database tools and schemas, configuration templates, documentation and
+verification tools. Record source revisions, versions, build IDs, hashes,
+redistribution approval and qualification separately. Keep keys, site policy,
+credentials and data external. Test the exact bytes offline and retain their
+digest for promotion. Never infer release approval from a nightly run.
+
+
 ### Server compatibility
 
 | Enterprise Linux | LIMS version | Qt |
@@ -104,8 +200,31 @@ controller regression suite with synthetic facts and no target, use
 - The first source build without a matching MPICH record rebuilds the library.
   Later runs check the resolved source revision, compiler, build recipe, runtime
   files and version. A change requires rebuilding dependent applications.
-- The server play still disables SELinux. Passing the compatibility check
-  does not establish an enforcing deployment or qualify a release.
+- Pre-4.3.0 layouts retain the legacy SELinux disable step. EL8 with
+  4.3.0 preserves the host mode. EL10 requires a site policy and enforces it.
+
+### Site SELinux settings for EL10
+
+Start with targeted SELinux enabled. On disabled hosts, plan a maintenance
+window for relabeling and reboot before installation. Complete product
+conversion on the old OS before changing enforcement. Supply these values
+from protected inventory or an external controller.
+
+| Variable | Value |
+| --- | --- |
+| `lims_selinux_file` | Absolute controller path to the approved plaintext CIL file |
+| `lims_selinux_module` | Module name without the extension, reserved for this site at priority 400 |
+| `lims_selinux_sha256` | Lowercase digest from the approved release record |
+| `lims_selinux_fcontexts` | List of persistent rules with `target` (absolute path expression) and `setype` |
+| `lims_selinux_relabel_paths` | List of specific paths to relabel recursively |
+| `lims_selinux_booleans` | Optional list of booleans to persist as enabled |
+
+Keep policy and site data outside this repository. Review old rules and
+booleans when changing policy. Removing an item from inventory leaves it
+in place. Restore the previous policy and rules on failure, relabel and
+rerun. After a planned reboot repeat the verify entry of `lims_selinux`
+and confirm web access, a login and a completed Slurm job. Active units
+alone do not establish application readiness.
 
 ### Required server settings
 

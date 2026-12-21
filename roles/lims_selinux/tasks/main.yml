@@ -1,0 +1,90 @@
+---
+- name: Install SELinux administration tools
+  ansible.builtin.dnf:
+    name: [policycoreutils-python-utils, python3-libselinux, python3-libsemanage]
+    state: present
+
+- name: Allocate private module staging
+  ansible.builtin.tempfile:
+    state: directory
+  register: lims_selinux_stage
+  changed_when: false
+
+- name: Reconcile the installed policy with the approved CIL
+  when: not ansible_check_mode
+  vars:
+    lims_selinux_path: "{{ lims_selinux_stage.path }}/{{ lims_selinux_module }}.cil"
+  block:
+    - name: Identify local CIL modules at the site priority
+      ansible.builtin.command: semodule -lfull
+      register: lims_selinux_modules
+      changed_when: false
+
+    - name: Extract the current site module for comparison
+      ansible.builtin.command:
+        chdir: "{{ lims_selinux_stage.path }}"
+        argv: [semodule, -X, '400', --cil, --extract, "{{ lims_selinux_module }}"]
+      when: lims_selinux_modules.stdout is search('(?m)^\s*400\s+' ~ lims_selinux_module ~ '\s+cil\s*$')
+      changed_when: false
+      no_log: true
+
+    - name: Check the installed policy digest
+      ansible.builtin.stat:
+        path: "{{ lims_selinux_path }}"
+        checksum_algorithm: sha256
+      register: lims_selinux_installed
+
+    - name: Stage the approved module if its contents differ
+      ansible.builtin.copy:
+        src: "{{ lims_selinux_file }}"
+        dest: "{{ lims_selinux_path }}"
+        mode: "0600"
+      when: lims_selinux_installed.stat.checksum | default('') != lims_selinux_sha256
+      diff: false
+      no_log: true
+      changed_when: false
+
+    - name: Hash staged bytes before loading the module
+      ansible.builtin.stat:
+        path: "{{ lims_selinux_path }}"
+        checksum_algorithm: sha256
+      register: lims_selinux_staged
+      failed_when: lims_selinux_staged.stat.checksum != lims_selinux_sha256
+
+    - name: Load new or changed policy
+      ansible.builtin.command:
+        argv: [semodule, -X, '400', -i, "{{ lims_selinux_path }}"]
+      when: lims_selinux_installed.stat.checksum | default('') != lims_selinux_sha256
+      changed_when: true
+      no_log: true
+  always:
+    - name: Remove temporary policy files
+      ansible.builtin.file:
+        path: "{{ lims_selinux_stage.path }}"
+        state: absent
+      changed_when: false
+
+- name: Persist site file contexts
+  community.general.sefcontext:
+    target: "{{ item.target }}"
+    setype: "{{ item.setype }}"
+  loop: "{{ lims_selinux_fcontexts }}"
+  no_log: true
+
+- name: Persist required SELinux booleans
+  ansible.posix.seboolean:
+    name: "{{ item }}"
+    state: true
+    persistent: true
+  loop: "{{ lims_selinux_booleans | default([]) }}"
+  no_log: true
+
+- name: Label existing files before enabling enforcement
+  ansible.builtin.import_tasks: labels.yml
+
+- name: Enforce targeted policy now and on subsequent boots
+  ansible.posix.selinux:
+    state: enforcing
+    policy: targeted
+  register: lims_selinux_mode
+  failed_when: lims_selinux_mode is failed or lims_selinux_mode.reboot_required | default(false)

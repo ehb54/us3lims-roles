@@ -44,6 +44,19 @@
         tasks_from: compatibility
       tags: [always, compatibility]
 
+    - name: Check optional site data before provisioning
+      ansible.builtin.import_role:
+        name: install-demo-dbinst
+        tasks_from: validate-export
+      when: lims_export is defined
+      tags: [always]
+
+    - name: Check the site policy before provisioning
+      ansible.builtin.import_role:
+        name: lims_selinux
+        tasks_from: preflight
+      when: ansible_facts['distribution_major_version'] | int == 10
+
     - name: Check deployment inputs before reserving the server
       ansible.builtin.import_role:
         name: site-release-defaults
@@ -126,6 +139,7 @@
         - name: Disable SELinux for the existing deployment layout
           ansible.posix.selinux:
             state: disabled
+          when: lims_pre_430 | bool
 
         # This installer intentionally updates all EL packages before the build.
         - name: Update system  # noqa: package-latest
@@ -133,6 +147,12 @@
             name: "*"
             state: latest
           when: ansible_facts['os_family'] == "RedHat"
+
+        - name: Install the approved site policy
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: main
+          when: ansible_facts['distribution_major_version'] | int == 10
 
         - name: Run pending setup handlers before provisioning
           ansible.builtin.meta: flush_handlers
@@ -253,6 +273,12 @@
             - not NO_LIMS | default(false) | bool
             - lims_cluster_targets | length > 0
 
+        - name: Label installed LIMS files before starting services
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: labels
+          when: ansible_facts['distribution_major_version'] | int == 10
+
         - name: Start LIMS services after the last dbutils call
           ansible.builtin.import_role:
             name: start-lims-services
@@ -273,6 +299,12 @@
 
         - name: Finish service handlers before marking the installation complete
           ansible.builtin.meta: flush_handlers
+
+        - name: Check enforcement and server services
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: verify
+          when: ansible_facts['distribution_major_version'] | int == 10
 
         - name: Report incomplete work and finalize a successful installation
           ansible.builtin.import_role:

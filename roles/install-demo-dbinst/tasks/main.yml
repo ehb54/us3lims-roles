@@ -24,4 +24,12 @@
 
 - name: Install or maintain the bundled Demo instance when requested
   ansible.builtin.import_tasks: demo.yml
-  when: lims_install_demo | default(true) | bool
+  when: lims_install_demo | default(true) | bool and not NO_LIMS | default(false) | bool and not lims_os_upgrade | default(false) | bool
+
+- name: Import an approved site export without Demo initialization
+  ansible.builtin.include_tasks: site-export.yml
+  vars:
+    export_dir: "{{ user_home }}/us3/lims/database/utils/dbmigrate"
+    export_path: "{{ export_dir }}/export-full-{{ lims_export.host }}.tar"
+    export_docroot: "/srv/www/htdocs/uslims3/{{ lims_export.database }}"
+  when: lims_export is defined

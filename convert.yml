@@ -1,0 +1,78 @@
+---
+- name: Check or convert a staged 4.2.0 installation before the OS upgrade
+  hosts: lims_servers
+  remote_user: usadmin
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - site-release-defaults
+  tasks:
+    - name: Require explicit offline EL8 product conversion
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.os_family == 'RedHat' and ansible_facts.distribution_major_version | int == 8
+          - lims_operation | default('') in ['conversion-check', 'conversion-apply']
+          - not lims_os_upgrade | bool and not NO_LIMS | default(false) | bool
+          - lims_export is undefined and lims_install_method == 'source'
+          - site_release_version.split('-')[0] == '4.3.0'
+          - lims_conversion_from | default('') == '4.2.0'
+          - lims_operation == 'conversion-check' or lims_conversion_approval | default('') == inventory_hostname ~ '@' ~ site_release
+          - lims_operation == 'conversion-check' or lims_restore_point | default('') | trim | length > 0
+        fail_msg: Select one staged EL8 host, the conversion operation and release. Apply needs a reviewed host@ref and backup identifier.
+        quiet: true
+
+    - name: Reserve the host against concurrent installation or conversion
+      ansible.builtin.command:
+        argv: [mkdir, -m, "0700", /run/lims-install.lock]
+      changed_when: false
+
+    - name: Coordinate dbutils while the operator keeps the site offline
+      block:
+        - name: Require a compatible target release
+          ansible.builtin.import_role:
+            name: release-gate
+            tasks_from: compatibility
+
+        - name: Check staged component and instance revisions
+          ansible.builtin.import_role:
+            name: release-gate
+            tasks_from: checkouts.yml
+
+        - name: Refuse an unfinished installation
+          ansible.builtin.stat:
+            path: /etc/lims-fresh-install-pending
+          register: lims_conversion_pending
+          failed_when: lims_conversion_pending.stat.exists
+
+        - name: Require the existing host and staged conversion utility
+          ansible.builtin.stat:
+            path: "{{ item }}"
+          loop:
+            - "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
+            - "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
+          register: lims_conversion_files
+          failed_when: not lims_conversion_files.stat.isreg | default(false)
+
+        - name: Inspect the service state without restarting anything
+          ansible.builtin.service_facts:
+
+        - name: Require the web service to be stopped
+          ansible.builtin.assert:
+            that: ansible_facts.services.get('httpd.service', {}).get('state') == 'stopped'
+            quiet: true
+
+        - name: Check again before apply and require a clean final report
+          ansible.builtin.include_role:
+            name: lims_maintenance
+            tasks_from: conversion
+          loop: "{{ ['check', 'apply', 'verify'] if lims_operation == 'conversion-apply' else ['check'] }}"
+          loop_control:
+            loop_var: lims_conversion_step
+      always:
+        - name: Release the conversion reservation
+          ansible.builtin.command:
+            argv: [rmdir, /run/lims-install.lock]
+          changed_when: false

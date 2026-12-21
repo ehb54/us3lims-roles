@@ -1,4 +1,24 @@
 ---
+- name: Count installed instance directories after provisioning
+  ansible.builtin.find:
+    paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
+    patterns: "uslims3_*"
+    excludes: uslims3_newlims
+    file_type: directory
+  register: lims_installed_docroots
+  when: not NO_LIMS | default(false) | bool
+
+- name: Report release and installation status without site credentials
+  ansible.builtin.debug:
+    msg:
+      release: "{{ site_release_version }}"
+      ref: "{{ site_release }}"
+      method: "{{ lims_install_method }}"
+      instance_directories: "{{ lims_installed_docroots.matched | default('not checked') }}"
+      dbutils_instance_failures: "{{ lims_maintenance_instances | default('not checked') }}"
+      skipped_operations: "{{ lims_upgrade_not_run | default([]) | length }}"
+      acceptance: Login and job completion require separate verification.
+
 ## Not while a uslims_upgrade.php call was refused or skipped (lims_upgrade_not_run, set by
 ## config-lims-lims and install-demo-dbinst): the host is not converged, and without the marker
 ## the next run's preflight would refuse it instead of converging it.

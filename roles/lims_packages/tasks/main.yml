@@ -1,0 +1,90 @@
+---
+- name: Require a resolved OL10 package selection
+  ansible.builtin.assert:
+    that:
+      - not ansible_check_mode
+      - ansible_facts.distribution == 'OracleLinux' and ansible_facts.distribution_major_version | int == 10
+      - ansible_facts.architecture == 'x86_64'
+      - site_release_version is match('^4[.]3[.]0(-[A-Za-z0-9.-]+)?$')
+      - qt_version is match('^6[.][0-9]+[.][0-9]+$')
+      - lims_install_method in ['package', 'bundle']
+      - lims_packages_channel in ['release', 'nightly', 'development']
+      - lims_packages_platform.id == 'ol10' and lims_packages_platform.architecture == ansible_facts.architecture
+      - lims_packages_root is match('^/[A-Za-z0-9_/-]+$')
+      - lims_packages_artifacts | type_debug == 'list' and lims_packages_artifacts | length > 0
+      - lims_packages_artifacts | map(attribute='name') | unique | length == lims_packages_artifacts | length
+      - lims_packages_artifacts | map(attribute='path') | unique | length == lims_packages_artifacts | length
+      - lims_packages_required | type_debug == 'list' and lims_packages_required | length > 0
+      - lims_packages_required | difference(lims_packages_artifacts | map(attribute='name')) | length == 0
+    quiet: true
+
+- name: Require controlled relative paths and approved digests
+  ansible.builtin.assert:
+    that:
+      - item.kind in ['rpm', 'runtime_archive']
+      - item.path is match('^[a-zA-Z0-9_][a-zA-Z0-9._+/-]*$')
+      - "'..' not in item.path.split('/')"
+      - item.sha256 is match('^[0-9a-f]{64}$')
+      - item.kind != 'rpm' or item.path.endswith('.rpm')
+    quiet: true
+  loop: "{{ lims_packages_artifacts }}"
+
+- name: Reserve this guest against concurrent installation and conversion
+  ansible.builtin.command:
+    argv: [mkdir, -m, "0700", /run/lims-install.lock]
+  changed_when: false
+
+- name: Install the verified selection under one reservation
+  block:
+    - name: Verify every staged file before installation
+      ansible.builtin.stat:
+        path: "{{ lims_packages_root }}/{{ item.path }}"
+        checksum_algorithm: sha256
+      loop: "{{ lims_packages_artifacts }}"
+      register: lims_packages_bytes
+      failed_when: not lims_packages_bytes.stat.isreg | default(false) or lims_packages_bytes.stat.checksum != item.sha256
+
+    - name: Check runtime contents and architecture before the RPM transaction
+      ansible.builtin.script:
+        cmd: "runtime.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} --inspect"
+        executable: /usr/bin/python3.12
+      changed_when: false
+      loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
+
+    - name: Inspect RPM identity and architecture
+      ansible.builtin.command:
+        argv: [rpm, -qp, --qf, '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}', "{{ lims_packages_root }}/{{ item.path }}"]
+      changed_when: false
+      register: lims_packages_headers
+      failed_when: lims_packages_headers.rc != 0 or not lims_packages_headers.stdout is match('^.+[.](x86_64|noarch)$')
+      loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm') }}"
+
+    - name: Install the complete local RPM transaction with repositories disabled
+      ansible.builtin.dnf:
+        name: "{{ lims_packages_headers.results | map(attribute='cmd') | map('last') | list }}"
+        disablerepo: '*'
+        install_weak_deps: false
+        disable_gpg_check: false
+        state: present
+      when: lims_packages_headers.results | length > 0
+
+    - name: Verify the installed RPM payload for each selected version
+      ansible.builtin.command:
+        argv: [rpm, --verify, --noscripts, "{{ item.stdout }}"]
+      changed_when: false
+      loop: "{{ lims_packages_headers.results }}"
+      loop_control:
+        label: "{{ item.stdout }}"
+
+    - name: Install and verify immutable runtime trees
+      ansible.builtin.script:
+        cmd: "runtime.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }}"
+        executable: /usr/bin/python3.12
+      register: lims_packages_runtime
+      changed_when: lims_packages_runtime.stdout | trim == 'installed'
+      loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
+  always:
+    - name: Release the package installation reservation
+      ansible.builtin.command:
+        argv: [rmdir, /run/lims-install.lock]
+      changed_when: false

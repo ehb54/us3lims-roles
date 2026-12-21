@@ -1,0 +1,101 @@
+---
+- name: Refuse stale import files or an existing docroot
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ export_dir }}/import-{{ lims_export.host }}"
+    - "{{ export_path }}"
+    - "{{ export_docroot }}"
+  register: export_target
+  failed_when: export_target.stat.exists
+  no_log: true
+
+- name: Refuse an existing database or registration
+  ansible.builtin.command:
+    argv:
+      - mysql
+      - "--defaults-file={{ export_dir }}/my.cnf"
+      - -uroot
+      - -NB
+      - -e
+      - >-
+        SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='{{ lims_export.database }}'
+        UNION ALL SELECT COUNT(*) FROM newus3.metadata WHERE dbname='{{ lims_export.database }}'
+  changed_when: false
+  register: export_existing
+  failed_when: export_existing.rc != 0 or export_existing.stdout_lines != ['0', '0']
+  no_log: true
+
+- name: Stage the approved export privately
+  ansible.builtin.copy:
+    src: "{{ lims_export.file }}"
+    dest: "{{ export_path }}"
+    owner: us3
+    group: us3
+    mode: "0600"
+  diff: false
+  no_log: true
+
+- name: Recheck the staged archive before invoking dbutils
+  ansible.builtin.stat:
+    path: "{{ export_path }}"
+    checksum_algorithm: sha256
+  register: export_staged
+  failed_when: export_staged.stat.checksum != lims_export.sha256
+  no_log: true
+
+- name: Import the approved site instance as its service account
+  ansible.builtin.shell:
+    chdir: "{{ export_dir }}"
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      umask 077
+      yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php \
+        {{ lims_export.host | quote }} {{ hostname | quote }} {{ ipaddr_ext | quote }}
+      exit "${PIPESTATUS[1]}"
+  become: true
+  become_user: us3
+  changed_when: true
+  no_log: true
+
+- name: Pin the newly created instance to the installation release
+  ansible.builtin.command:
+    argv: [git, -C, "{{ export_docroot }}", checkout, "{{ dbinst_branch }}"]
+  become: true
+  become_user: us3
+  changed_when: true
+  no_log: true
+
+- name: Verify registration and the imported people table
+  ansible.builtin.command:
+    argv:
+      - mysql
+      - "--defaults-file={{ export_dir }}/my.cnf"
+      - -uroot
+      - -NB
+      - -e
+      - >-
+        SELECT COUNT(*) FROM newus3.metadata m JOIN information_schema.tables t
+        ON m.dbname=t.table_schema WHERE t.table_name='people' AND m.dbname='{{ lims_export.database }}'
+  register: export_registered
+  changed_when: false
+  failed_when: export_registered.rc != 0 or export_registered.stdout != '1'
+  no_log: true
+
+- name: Run the deployed dbutils convergence after import
+  ansible.builtin.include_role:
+    name: lims_maintenance
+  vars:
+    lims_maintenance_operation: host
+
+- name: Keep the installation pending if site convergence was incomplete
+  ansible.builtin.assert:
+    that:
+      - lims_maintenance_result.rc | default(-1) == 0
+      - lims_maintenance_result.stdout | default('') is search('SUMMARY failures=0 .*instance_failures=0')
+      - not lims_maintenance_busy | default(true) | bool
+      - lims_maintenance_failures | default(-1) | int == 0
+      - lims_maintenance_instances | default(-1) | int == 0
+    quiet: true
+    fail_msg: Inspect the imported instance and dbutils status before enabling access.

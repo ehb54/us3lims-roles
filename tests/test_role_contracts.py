@@ -39,6 +39,78 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_package_selection_requires_matching_platform_and_components(self):
+        tasks = load("roles/lims_packages/tasks/main.yml")[:2]
+        item = dict(kind="runtime_archive", name="mpi", path="artifacts/mpi.tar", sha256="a" * 64)
+        inputs = dict(ansible_facts=dict(distribution="OracleLinux", distribution_major_version="10",
+                                         architecture="x86_64"), site_release_version="4.3.0-dev",
+                      qt_version="6.12.0", lims_install_method="bundle", lims_packages_channel="nightly",
+                      lims_packages_platform=dict(id="ol10", architecture="x86_64"), lims_packages_root="/opt/input",
+                      lims_packages_required=["mpi"], lims_packages_artifacts=[item])
+        check_tasks(tasks, inputs)
+        for override in (dict(lims_packages_platform=dict(id="ol10", architecture="aarch64")),
+                         dict(lims_packages_required=["mpi", "web"]), dict(lims_install_method="source"),
+                         dict(lims_packages_artifacts=[dict(item, path="../outside")])):
+            check_tasks(tasks, {**inputs, **override}, expected=2)
+
+    def test_conversion_refuses_ambiguous_or_incomplete_results(self):
+        tasks = load("roles/lims_maintenance/tasks/conversion.yml")[1:]
+        clean = "SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0"
+        pending = clean.replace("pending=0", "pending=1")
+        for step, rc, lines, expected in [
+            ("check", 0, [pending], 0), ("verify", 0, [clean], 0),
+            ("verify", 0, [pending], 2), ("apply", 1, [clean], 2),
+            ("check", 0, [clean, clean], 2), ("check", 0, [], 2),
+            ("check", 0, [clean.replace("input=0", "input=1")], 2),
+            ("apply", 0, [clean.replace("instance_failures=0", "instance_failures=1")], 2),
+        ]:
+            result = check_tasks(tasks, dict(site_release_version="4.3.0-dev",
+                                 lims_conversion_step=step, release_gate_instances={"files": []},
+                                 lims_maintenance_conversion={"rc": rc, "stdout_lines": ["private diagnostic", *lines]}),
+                                 expected=expected)
+            self.assertNotIn("private diagnostic", result)
+
+    def test_conversion_requires_offline_upgrade_approval(self):
+        task = load("convert.yml")[0]["tasks"][0]
+        inputs = dict(ansible_facts={"os_family": "RedHat", "distribution_major_version": "8"},
+                      lims_conversion_from="4.2.0", lims_operation="conversion-apply",
+                      lims_os_upgrade=False, lims_install_method="source", site_release_version="4.3.0-dev",
+                      site_release="main", lims_conversion_approval="localhost@main", lims_restore_point="backup")
+        check_tasks([task], inputs)
+        for override in (dict(lims_conversion_approval="other@main"), dict(lims_restore_point=""),
+                         dict(lims_os_upgrade=True), dict(lims_conversion_from="4.3.0")):
+            check_tasks([task], {**inputs, **override}, expected=2)
+
+    def test_site_policy_inputs_and_digest(self):
+        tasks = load("roles/lims_selinux/tasks/preflight.yml")
+        digest = "a" * 64
+        inputs = dict(ansible_facts={"selinux": {"status": "enabled", "type": "targeted"}},
+                      lims_selinux_file="/tmp/test.cil", lims_selinux_module="test_site",
+                      lims_selinux_sha256=digest, lims_selinux_relabel_paths=["/srv/example"],
+                      lims_selinux_fcontexts=[{"target": "/srv/example(/.*)?", "setype": "httpd_sys_content_t"}],
+                      lims_selinux_source={"stat": {"isreg": True, "checksum": digest}})
+        checks = [task for task in tasks if "ansible.builtin.assert" in task]
+        for task in checks:
+            task.pop("no_log", None)
+        check_tasks(checks, inputs)
+        for override in (dict(ansible_facts={}), dict(lims_selinux_module="../test"),
+                         dict(lims_selinux_relabel_paths=["/srv/.."]), dict(lims_selinux_sha256="b" * 64)):
+            check_tasks(checks, {**inputs, **override}, expected=2)
+
+    def test_selinux_release_boundary(self):
+        play = load("install-lims-server-playbook.yml")[0]
+        tasks = play["pre_tasks"] + play["tasks"][1]["block"]
+        selected = [t for t in tasks if t.get("ansible.builtin.import_role", {}).get("name") == "lims_selinux"]
+        self.assertEqual([t["ansible.builtin.import_role"]["tasks_from"] for t in selected],
+                         ["preflight", "main", "labels", "verify"])
+        disable, = [t for t in tasks if "ansible.posix.selinux" in t]
+        flag = load("roles/release-gate/tasks/checkouts.yml")[0]
+        for version, el, legacy in (("4.2.0", "8", True), ("4.3.0-dev", "10", False)):
+            assertions = [f"({disable['when']}) == {legacy}"]
+            assertions.extend(f"({t['when']}) == {not legacy}" for t in selected)
+            check_tasks([flag, {"ansible.builtin.assert": {"that": assertions}}],
+                        dict(site_release_version=version, ansible_facts={"distribution_major_version": el}))
+
     def test_demo_selection_does_not_disable_services_or_backups(self):
         block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
         names = ["install-demo-dbinst", "start-lims-services", "config-lims-backup"]

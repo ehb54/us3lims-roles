@@ -1,8 +1,13 @@
 ---
+# Match the stage3 format for the deployed release (see #75).
+- name: Choose the Demo package for this release
+  ansible.builtin.set_fact:
+    demo_pkg_dbhost: "{{ 'uslims.aucsolutions.com' if lims_pre_430 | default(false) | bool else 'lims-demo.invalid' }}"
+
 - name: Copy over demo data to ~us3/lims/database/utils/dbmigrate
   ansible.builtin.copy:
-    src: export-full-uslims.aucsolutions.com.tar
-    dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-uslims.aucsolutions.com.tar"
+    src: "export-full-{{ demo_pkg_dbhost }}.tar"
+    dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-{{ demo_pkg_dbhost }}.tar"
     owner: us3
     group: us3
     mode: "0644"
@@ -85,7 +90,7 @@
     executable: /bin/bash
     cmd: |
       set -o pipefail
-      yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims.aucsolutions.com \
+      yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php {{ demo_pkg_dbhost | quote }} \
         {{ hostname | quote }} {{ ipaddr_ext | quote }} > lastmigrate.log 2>&1
       # yes exits on SIGPIPE when PHP stops reading. PHP owns the import result.
       exit "${PIPESTATUS[1]}"
