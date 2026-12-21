@@ -1,0 +1,63 @@
+---
+- name: Apply the deployed dbutils changes
+  ansible.builtin.command:
+    chdir: "{{ user_home }}/us3/lims/database/utils"
+    argv: >-
+      {{ ['php', 'uslims_upgrade.php', '--apply', '--yes', '--www', www_base]
+         + (['--allow-login', lims_allow_logins_csv] if lims_allow_logins_csv else []) }}
+  environment:
+    LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
+    LIMS_ALLOW_LOGINS: "{{ lims_allow_logins_csv }}"
+  register: lims_maintenance_result
+  changed_when: lims_maintenance_result.stdout is search('changes=0*[1-9]')
+  # dbutils reports instance-only failures separately. Evaluate both counts
+  # after the command so Ansible never templates a previous call's result.
+  failed_when: false
+  when: not lims_host_busy | bool
+
+- name: Classify the dbutils result
+  ansible.builtin.set_fact:
+    lims_maintenance_busy: >-
+      {{ lims_host_busy | bool or (lims_maintenance_result.rc | default(-1) != 0
+         and 'the host is not idle' in lims_maintenance_result.stderr | default('')) }}
+    lims_maintenance_failures: >-
+      {{ lims_maintenance_result.stdout | default('') | regex_findall('SUMMARY failures=([0-9]+)') | first | default(0) | int }}
+    lims_maintenance_instances: >-
+      {{ lims_maintenance_result.stdout | default('') | regex_findall('instance_failures=([0-9]+)') | first | default(0) | int }}
+    lims_maintenance_messages: >-
+      {{ (lims_maintenance_result.stdout_lines | default([]) + lims_maintenance_result.stderr_lines | default([]))
+         | select('search', 'FAIL ]') | map('trim') | unique | list }}
+
+- name: Stop on host failures and missing command results
+  ansible.builtin.fail:
+    msg: >-
+      {{ lims_maintenance_caller }} failed during dbutils convergence.
+      {{ lims_maintenance_messages | join('; ') or lims_maintenance_result.stderr | default('')
+         or lims_maintenance_result.msg | default('No result from uslims_upgrade.php') }}
+  when:
+    - not lims_maintenance_busy | bool
+    - lims_maintenance_result.rc | default(-1) != 0
+    - lims_maintenance_instances | int == 0 or lims_maintenance_instances | int != lims_maintenance_failures | int
+
+- name: Report individual instances requiring operator attention
+  ansible.builtin.debug:
+    msg: "{{ lims_maintenance_messages }}"
+  when:
+    - not lims_maintenance_busy | bool
+    - lims_maintenance_instances | int > 0
+
+- name: Keep the pending marker when the host is busy
+  ansible.builtin.set_fact:
+    lims_upgrade_not_run: >-
+      {{ lims_upgrade_not_run | default([]) + [lims_maintenance_caller ~ ': '
+         ~ ('the host is busy' if lims_host_busy | bool
+            else lims_maintenance_messages | join('; ') or 'the host is not idle')] }}
+  when: lims_maintenance_busy | bool
+
+- name: Explain why the operation needs another run
+  ansible.builtin.debug:
+    msg: >-
+      {{ lims_upgrade_not_run | last }}. Rerun when the host is idle.
+      {{ 'Use lims_upgrade_allow_logins for an approved persistent login.'
+         if lims_upgrade_not_run | last is search('other login session|other users logged in') else '' }}
+  when: lims_maintenance_busy | bool

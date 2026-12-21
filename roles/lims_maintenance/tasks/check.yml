@@ -1,4 +1,20 @@
 ---
+- name: "Check the currently-deployed release's upgrade state (uslims_upgrade.php --check)"
+  ansible.builtin.command:
+    chdir: "{{ user_home }}/us3/lims/database/utils"
+    argv: >-
+      {{ ['php', 'uslims_upgrade.php', '--check', '--www', www_base | default('/srv/www/htdocs')]
+         + (['--allow-login', lims_allow_logins_csv] if lims_allow_logins_csv else []) }}
+  environment:
+    LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
+    LIMS_ALLOW_LOGINS: "{{ lims_allow_logins_csv | default('') }}"
+  register: uslims_upgrade_preflight_result
+  changed_when: false
+  failed_when: >-
+    uslims_upgrade_preflight_result.rc not in [0, 1, 3]
+    and 'the host is not idle' not in uslims_upgrade_preflight_result.stderr
+  when: not lims_host_busy | default(false) | bool
+
 ## The gfac grant FAILs are this play's to fix (create-grants.yml, later in the run); the rest need
 ## the operator unless each concerns one instance only. What the refusals say was done.
 - name: "Read uslims_upgrade.php --check's result"
@@ -86,16 +102,9 @@
 - name: "Compose how to clear what uslims_upgrade.php --check reports"
   vars:
     release_gate_cron_modes: "{{ lims_upgrade_cron_modes.rc | default(1) == 0 }}"
-    release_gate_cron_jobs:
-      - gridctl(_pro|_dev)?[.]php
-      - cluster_status[.]php
-      - update_notice[.]php
-      - listen[.]php
-      - jobmonitor[.]php
-      - dispatch_heartbeat_check[.]php
-      - uslims_daily_backup[.]php
-      - uslims_daily_rsync[.]php
-      - save-jobstats[.]sh
+    release_gate_cron_jobs: >-
+      {{ lims_maintenance_jobs | map('replace', '(?:', '(') | map('regex_replace', '$', '[.]php')
+         | list + ['save-jobstats[.]sh'] }}
     release_gate_disable_cron: >-
       sed -i -E '/^[^#].*({{ release_gate_cron_jobs | join('|') }})/s/^/#lims-upgrade#/' /etc/crontab
     release_gate_enable_cron: >-

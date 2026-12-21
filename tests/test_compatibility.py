@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -87,8 +88,49 @@ class CompatibilityTests(unittest.TestCase):
                 self.check_request(el, {**LIMS43, **QT6, "lims_operation": "install",
                                         **overrides}, error)
 
+    def test_inventory_overrides(self):
+        # Exercise the real play's defaults and imports without provisioning.
+        play = yaml.safe_load((ROOT / LEGACY).read_text())[0]
+        play["pre_tasks"].append({
+            "name": "Verify site overrides",
+            "ansible.builtin.assert": {"that": [
+                "admin_email == 'site@example.invalid'", "self_signed == 'no'",
+                "org_name == 'Fixture'", "slurm_md5 == 'fixture'",
+                "sql_branch == 'fixture'", "qt_version == '6.12.0'",
+            ]}, "tags": ["compatibility"],
+        })
+        with tempfile.TemporaryDirectory() as folder:
+            inventory = Path(folder, "inventory.yml")
+            inventory.write_text(yaml.safe_dump({"all": {"hosts": {"example-host": {
+                "admin_email": "site@example.invalid", "self_signed": "no",
+                "org_name": "Fixture", "slurm_md5": "fixture",
+                "site_release": "fixture", "site_release_version": "4.3.0-dev", **QT6,
+            }}}}))
+            entry = Path(folder, "server.yml")
+            entry.write_text(yaml.safe_dump([play], sort_keys=False))
+            facts = {"ansible_facts": {"os_family": "RedHat", "distribution_major_version": "10"},
+                     "ansible_fqdn": "test.invalid", "ansible_nodename": "test.invalid",
+                     "ansible_become": False}
+            result = subprocess.run(
+                ["ansible-playbook", "-i", str(inventory), "-c", "local", "--check",
+                 "--tags", "compatibility", str(entry), "-e", json.dumps(facts)],
+                env=dict(os.environ, ANSIBLE_ROLES_PATH=str(ROOT / "roles"),
+                         ANSIBLE_GATHERING="explicit", ANSIBLE_NOCOLOR="1"),
+                cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=45,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("Verify site overrides", result.stdout)
+            self.assertIn("changed=0", result.stdout)
+
     def test_preflight_order(self):
-        tasks = yaml.safe_load((ROOT / LEGACY).read_text())[0]["pre_tasks"]
+        server = yaml.safe_load((ROOT / LEGACY).read_text())[0]
+        lock, install = server["tasks"]
+        self.assertEqual(lock["ansible.builtin.command"]["argv"][0], "mkdir")
+        unlock = install["always"][0]
+        self.assertEqual(unlock["ansible.builtin.command"]["argv"], ["rmdir", lock["ansible.builtin.command"]["argv"][-1]])
+        tasks = server["pre_tasks"] + install["block"]
+
         def position(key, value):
             return next(i for i, task in enumerate(tasks) if task.get(key) == value)
 
@@ -105,7 +147,9 @@ class CompatibilityTests(unittest.TestCase):
         self.assertLess(gate, checkouts)
         self.assertLess(checkouts, state)
         self.assertLess(state, bootstrap)
-        self.assertLess(next(i for i, t in enumerate(tasks) if "always" in t), bootstrap)
+        preflight = position("ansible.builtin.include_role", {"name": "lims_maintenance"})
+        self.assertLess(state, preflight)
+        self.assertLess(preflight, bootstrap)
         self.assertLess(bootstrap, position("name", "Update system"))
 
 

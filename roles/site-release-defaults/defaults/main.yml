@@ -1,12 +1,85 @@
 ---
-## The release this playbook installs unless the site declares its own. Role defaults, so the
-## inventory, host_vars and -e all take precedence; the play's vars: would override the first two.
+# Inventory and encrypted site variables override this server profile.
+# Component defaults still apply when those roles run independently.
+
+# Release and toolchain
 site_release: "release-2026-Q2"
-## The VERSION file site_release carries; release-gate compares each checkout with it. Empty for a
-## release the site chose itself, so the play's refusal asks for the version instead of assuming this one.
 site_release_version: "{{ '4.1.0' if site_release == 'release-2026-Q2' else '' }}"
 
-# The legacy EL8 build. Supply both Qt strings in inventory for EL10.
 qt_major_version: "5.15"
 qt_version: "5.15.19"
 qwt_version: "6.3.0"
+
+us3_branch: "{{ site_release }}"
+sql_branch: "{{ site_release }}"
+dbinst_branch: "{{ site_release }}"
+gridctl_branch: "{{ site_release }}"
+common_branch: "{{ site_release }}"
+newinst_branch: "{{ site_release }}"
+webinfo_branch: "{{ site_release }}"
+utils_branch: "{{ site_release }}"
+lims_os_upgrade: false
+airavata_branch: "meta-scheduler-prod"
+
+# Server and database settings. Replace example values before provisioning.
+user_home: "/home"
+install_workstation: false
+install_commercial: true
+comp_opt: "-march=native"
+innodb_buffer_pool_size: "2G"
+
+submit_localonly: true
+
+us3_db_pass: "foobar-demo"
+root_db_pass: "foobar-super"
+admins_db_pass: "foobar-admin"
+gbl_db_pass: "foobar-global"
+us3php_db_pass: "foobar-php"
+limsadmin_db_pass: "foobar-iam-admin"
+
+lims_server_admin_email: "example@email.org"
+cron_admin: "example@email.org" # root@localhost
+
+ipaddr_ext: "192.168.5.30"
+ipaddr_int: "192.168.5.30"
+
+lims_server_self_signed: "yes" # change to 'no' to use certbot
+
+cores_for_parallel_compile: "{{ ansible_processor_vcpus }}"
+lims_server_contact: "John Smith"
+lims_server_organization: "Ultrascan Example LIMS"
+
+# Mail, tunnel, hostname and certificates
+postfix_relay_smtp_host: smtp.gmail.com
+postfix_relay_smtp_port: 587
+postfix_relay_smtp_user: us.etc.tests@gmail.com
+postfix_relay_smtp_password: put_app_password_here
+
+rtunnel_user: "ultrascan"
+rtunnel_ip: "secure.aucsolutions.com"
+rtunnel_service_port: "220XX"
+rtunnel_service_ssh_extras: ""
+rtunnel_service_enabled: "yes"
+rtunnel_service_state: "started"
+
+hostname: "{{ ansible_fqdn }}"
+postfix_hostname: "{{ hostname }}"
+
+certbot_create_if_missing: true
+certbot_admin_email: "{{ admin_email }}"
+lims_server_certbot_services: [httpd]
+lims_server_certificates:
+  - domains:
+      - "{{ hostname }}"
+
+certbot_auto_renew: true
+certbot_auto_renew_hour: "1"
+certbot_auto_renew_minute: "30"
+certbot_auto_renew_options: "--quiet --no-self-upgrade"
+
+# Slurm
+slurm_ver: 26.05.5 # Change to appropriate version (and in roles/upgrade-lims-slurm/defaults/main.yml)
+lims_server_slurm_md5: 3c96d51b61c05d5df3b96d7da6aad04d
+
+slurm_cores: "{{ ansible_processor_vcpus }}"
+slurm_sbatch_extras: ""

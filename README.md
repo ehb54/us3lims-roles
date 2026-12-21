@@ -130,16 +130,16 @@ Set these in the inventory or host_vars, not in the playbook's `vars:`, which wo
 
 ### Release pinning
 
-`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Each `*_branch` variable follows it; override these pins with `-e`.
+`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Component refs follow the release. Inventory pins and extra vars must match it.
 
 `site_release_version` - the VERSION file that ref carries, e.g. `4.2.0`. Required when `site_release` is set; each existing checkout's VERSION is compared with it.
 
-A run on an existing host refuses, before it changes anything, when a checkout is on another ref or VERSION than declared or the host is busy. After stopping the gridctl services for `uslims_upgrade.php --check` (it starts again only what it stopped, and changes nothing else), it refuses when the check finds a problem. In all:
+On an existing host the play checks the deployed versions and job state before package setup. After stopping the gridctl services for `uslims_upgrade.php --check` (it starts again only what it stopped, and changes nothing else), it refuses when the check finds a problem. In all:
 - a checkout is on another ref or VERSION than declared (a host not yet upgraded to that release, or a stale checkout);
 - the host is busy (Slurm jobs, unfinished LIMS jobs, live job monitors or unsettled dispatch requests, as `uslims_jobs.php --busy` reports them), naming what is running;
 - `uslims_upgrade.php --check` reports failures this run cannot fix, settings only an operator can give, or conversion work not yet done (this playbook does not convert a host; finish the upgrade with `uslims_upgrade.php --apply`). Failures that each concern one instance are named and the run continues.
 
-The preflight comments out the LIMS lines in `/etc/crontab` and stops `us3-listen` while it checks, and restores both afterwards, refused or not. A run that died while the host was idled leaves `/etc/crontab.pre-upgrade-preflight`; the next run restores it before anything else.
+The preflight comments out the LIMS lines in `/etc/crontab` and stops `us3-listen` while it checks, and restores both afterwards, refused or not. A run that died while the host was idled leaves `/etc/crontab.pre-upgrade-preflight`; the maintenance entry point restores it after checkout and OS checks.
 
 ### After an OS-only upgrade
 
@@ -193,9 +193,13 @@ A run that stops partway leaves `us3-listen` stopped. Fix what it names and run 
 
 ### Run a fresh installation
 
-Review `vars/server.yml` before deployment. These legacy play settings
-override inventory values. Replace the example passwords, addresses and
-site settings using an encrypted extra-vars file. Keep that file outside
+Review `roles/site-release-defaults/defaults/main.yml` before deployment.
+Inventory overrides these defaults, including component pins and service
+settings. Check for old inventory values previously masked by play vars.
+Keep using the inventory names `admin_email`, `org_name`, `self_signed`
+and `slurm_md5` for overrides. The `lims_server_*` values supply server
+fallbacks to roles that also run on their own. Replace the example passwords,
+addresses and site settings using an encrypted extra-vars file. Keep that file outside
 the repository. Put the administrator mapping, release pair and Qt versions
 in the same file. Include the inventory group `lims_servers`.
 
@@ -211,11 +215,30 @@ before attempting a 4.3.0 installation.
 
 ### Server play structure
 
-The server play orders checks and provisioning. The release gate owns
-compatibility, checkout inspection, OS-upgrade prerequisites and dbutils
-diagnostics. The LIMS role owns the installation marker and completion
-checks. The service role recovers interrupted crontab snapshots and resumes
-the listener. Keep site overrides separate from these task files.
+The play runs read-only input checks, reserves the host, then runs the
+deployment roles in order. It flushes handlers before provisioning and
+before marking completion. The release gate validates each component
+before Git updates it. The LIMS role manages the pending installation marker.
+
+`lims_maintenance` owns the three dbutils operations, the matching crontab
+snapshots and recovery. Preflight checks for work before suspending cron.
+Host and Demo convergence suspend cron first. The service role idles the
+listener and resumes it only if this operation stopped it.
+
+### Recovery after interruption
+
+Both server entry points reserve `/run/lims-install.lock` with an atomic
+directory creation. The lock spans preflight through completion and is
+released on success or ordinary task failure. The compatibility check does
+not take the lock. Independent commands outside these plays do not honor it.
+
+If a controller dies or the host becomes unreachable, confirm that no
+installer or dbutils operation is running. Inspect the listener, any
+runtime drop-in and the original crontab snapshots. Only then remove an
+abandoned empty lock directory with `rmdir /run/lims-install.lock`.
+Resume with the legacy entry point at the same release. A single snapshot
+can be restored automatically. Reconcile multiple snapshots manually before
+retrying. Verify the listener against its prior state after a lost connection.
 
 ## Related Projects
 

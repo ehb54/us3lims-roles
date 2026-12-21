@@ -1,0 +1,27 @@
+---
+# The service account owns these trees. Register each path once for the
+# installer, preserving any unrelated safe.directory entries.
+- name: Read trusted checkout paths
+  ansible.builtin.command:
+    argv: [git, config, --global, --get-all, safe.directory]
+  register: release_gate_paths
+  changed_when: false
+  failed_when: release_gate_paths.rc not in [0, 1]
+  check_mode: false
+
+- name: Register the checkout for the installer
+  ansible.builtin.command:
+    argv: [git, config, --global, --add, safe.directory, "{{ release_gate_dest }}"]
+  when: release_gate_dest not in release_gate_paths.stdout_lines
+  changed_when: true
+
+- name: Check the deployed version immediately before synchronization
+  ansible.builtin.import_tasks: main.yml
+
+- name: Synchronize the selected component
+  ansible.builtin.git:
+    repo: "{{ release_gate_repo }}"
+    dest: "{{ release_gate_dest }}"
+    version: "{{ release_gate_branch }}"
+    update: "{{ not lims_os_upgrade | default(false) | bool }}"
+    force: "{{ release_gate_force | default(false) | bool }}"

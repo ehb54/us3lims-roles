@@ -20,7 +20,7 @@ def load(path):
 def check_tasks(tasks, variables, expected=0):
     # A future edit to production tasks must not let this test provision localhost.
     safe = {"ansible.builtin.assert", "ansible.builtin.set_fact", "name", "loop",
-            "loop_control", "when", "vars", "tags"}
+            "loop_control", "when", "vars", "tags", "ansible.builtin.fail", "ansible.builtin.debug"}
     for task in tasks:
         if set(task) - safe:
             raise AssertionError(task["name"])
@@ -74,27 +74,43 @@ class RoleContracts(unittest.TestCase):
                 "expected": not existing,
             })
 
-    def test_each_dbutils_call_restores_its_own_snapshot(self):
-        for path, operation in [
-            ("install-lims-server-playbook.yml", "preflight"),
-            ("roles/config-lims-lims/tasks/lims-tasks.yml", "idle"),
-            ("roles/install-demo-dbinst/tasks/main.yml", "idle-demo"),
+    def test_maintenance_contract(self):
+        snapshots = load("roles/lims_maintenance/vars/main.yml")["lims_maintenance_snapshots"]
+        for path, operation, suffix in [
+            ("install-lims-server-playbook.yml", "preflight", "preflight"),
+            ("roles/config-lims-lims/tasks/lims-tasks.yml", "host", "idle"),
+            ("roles/install-demo-dbinst/tasks/main.yml", "demo", "idle-demo"),
         ]:
             tasks = load(path)
-            for task in tasks[0].get("pre_tasks", tasks):
-                if "always" not in task:
-                    continue
-                snapshot = "/etc/crontab.pre-upgrade-" + operation
-                if not any(t.get("ansible.builtin.copy", {}).get("dest") == snapshot
-                           for t in task["block"]):
-                    continue
-                restore = task["always"][0]
-                self.assertEqual(restore["ansible.builtin.include_role"],
-                                 {"name": "start-lims-services", "tasks_from": "restore.yml"})
-                self.assertEqual(restore["vars"]["lims_cron_snapshot"], snapshot)
-                break
-            else:
-                self.fail("Missing dbutils snapshot in " + path)
+            if operation == "preflight":
+                tasks = tasks[0]["tasks"][1]["block"]
+            calls = [t for t in tasks if t.get("ansible.builtin.include_role") == {"name": "lims_maintenance"}]
+            self.assertEqual([t["vars"]["lims_maintenance_operation"] for t in calls], [operation])
+            self.assertEqual(snapshots[operation], "/etc/crontab.pre-upgrade-" + suffix)
+        cleanup = load("roles/lims_maintenance/tasks/main.yml")[-1]["always"][0]
+        self.assertEqual(cleanup["block"][0]["ansible.builtin.import_tasks"], "restore.yml")
+        self.assertEqual(cleanup["always"][0]["ansible.builtin.include_role"]["tasks_from"], "resume.yml")
+
+    def test_dbutils_result_handling(self):
+        tasks = load("roles/lims_maintenance/tasks/apply.yml")[1:]
+        for busy, rc, failures, instances, stderr, expected in [
+            (False, 0, 0, 0, "", "ok"),
+            (False, 1, 2, 2, "", "ok"),
+            (False, 1, 2, 1, "", "fail"),
+            (False, 1, 0, 0, "the host is not idle", "retry"),
+            (True, None, 0, 0, "", "retry"),
+        ]:
+            result = {"skipped": True} if busy else {
+                "rc": rc, "stderr": stderr,
+                "stdout": f"SUMMARY failures={failures} instance_failures={instances}",
+            }
+            assertion = {"ansible.builtin.assert": {"that": "(lims_upgrade_not_run is defined) == retry"}}
+            output = check_tasks(tasks + [assertion], {
+                "lims_host_busy": busy, "lims_maintenance_result": result,
+                "lims_maintenance_caller": "config-lims-lims", "retry": expected == "retry",
+            }, 2 if expected == "fail" else 0)
+            if expected == "fail":
+                self.assertIn("failed during dbutils convergence", output)
 
     def test_runtime_detection_and_manifest(self):
         with tempfile.TemporaryDirectory() as folder:

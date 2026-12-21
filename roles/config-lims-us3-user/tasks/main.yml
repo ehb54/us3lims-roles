@@ -46,43 +46,25 @@
     utils_branch: "{{ site_release }}"
   when: utils_branch is undefined and site_release is defined
 
-- name: Make {{ user_home }}/us3/lims/database/sql safe
-  ansible.builtin.shell:
-    cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/sql"
-
-- name: Check the SQL checkout before pulling
+- name: Synchronize SQL schemas
   ansible.builtin.include_role:
     name: release-gate
+    tasks_from: checkout
   vars:
+    release_gate_label: us3_sql
     release_gate_dest: "{{ user_home }}/us3/lims/database/sql"
-    release_gate_label: "us3_sql"
     release_gate_branch: "{{ sql_branch }}"
+    release_gate_repo: "https://github.com/ehb54/us3_sql.git"
 
-- name: Git clone us3_mysql repository
-  ansible.builtin.git:
-    repo: https://github.com/ehb54/us3_sql.git
-    version: "{{ sql_branch }}"
-    dest: "{{ user_home }}/us3/lims/database/sql"
-    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
-
-- name: Make {{ user_home }}/us3/lims/database/utils safe
-  ansible.builtin.shell:
-    cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/utils"
-
-- name: Check the dbutils checkout before pulling
+- name: Synchronize dbutils
   ansible.builtin.include_role:
     name: release-gate
+    tasks_from: checkout
   vars:
+    release_gate_label: us3lims_dbutils
     release_gate_dest: "{{ user_home }}/us3/lims/database/utils"
-    release_gate_label: "us3lims_dbutils"
     release_gate_branch: "{{ utils_branch }}"
-
-- name: Git clone us3lims_dbutils repository
-  ansible.builtin.git:
-    repo: https://github.com/ehb54/us3lims_dbutils.git
-    version: "{{ utils_branch }}"
-    dest: "{{ user_home }}/us3/lims/database/utils"
-    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+    release_gate_repo: "https://github.com/ehb54/us3lims_dbutils.git"
 
 - name: Change ownership of us3lims_dbutils
   ansible.builtin.file:
@@ -97,24 +79,15 @@
     gridctl_branch: "{{ site_release | default(branch) }}"
   when: gridctl_branch is undefined
 
-- name: Make {{ user_home }}/us3/lims/database/utils safe
-  ansible.builtin.shell:
-    cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/bin"
-
-- name: Check the gridctl checkout before pulling
+- name: Synchronize gridctl
   ansible.builtin.include_role:
     name: release-gate
+    tasks_from: checkout
   vars:
+    release_gate_label: us3lims_gridctl
     release_gate_dest: "{{ user_home }}/us3/lims/bin"
-    release_gate_label: "us3lims_gridctl"
     release_gate_branch: "{{ gridctl_branch }}"
-
-- name: Git clone gridctl repository to bin
-  ansible.builtin.git:
-    repo: https://github.com/ehb54/us3lims_gridctl.git
-    version: "{{ gridctl_branch }}"
-    dest: "{{ user_home }}/us3/lims/bin"
-    update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
+    release_gate_repo: "https://github.com/ehb54/us3lims_gridctl.git"
 
 - name: Change permissions in gridctl
   ansible.builtin.file:

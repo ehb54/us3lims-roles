@@ -1,0 +1,68 @@
+---
+# A busy preflight must leave the schedule alone. During apply, suspend
+# cron first so scheduled jobs cannot start while the listener is idled.
+- name: Establish this operation's recovery state
+  ansible.builtin.set_fact:
+    lims_idle_stopped_listen: false
+
+- name: Perform maintenance with the original schedule and listener state saved
+  vars:
+    lims_cron_snapshot: "{{ lims_maintenance_snapshots[lims_maintenance_operation] }}"
+  block:
+    - name: Check the listener and running jobs before preflight
+      ansible.builtin.include_role:
+        name: start-lims-services
+        tasks_from: idle.yml
+      vars:
+        lims_idle_keep_unit: true
+      when: lims_maintenance_operation == 'preflight'
+
+    - name: "Refuse to continue on a busy host"
+      ansible.builtin.fail:
+        msg: >-
+          The host is busy or its job state could not be read:
+          {{ lims_idle_reasons | default([]) | join('; ') }}.
+          Nothing was changed. As us3 in {{ user_home }}/us3/lims/database/utils, php uslims_jobs.php --busy
+          lists each job and what to do. Rerun this play once it says idle. A submission held as
+          uncertain settles only by Resolve or Close on the dispatch dashboard, with the services running.
+      when:
+        - lims_maintenance_operation == 'preflight'
+        - lims_host_busy | bool
+        - not lims_pre_430 | default(false) | bool
+
+    - name: Save the original crontab including deliberately disabled entries
+      ansible.builtin.copy:
+        src: /etc/crontab
+        dest: "{{ lims_cron_snapshot }}"
+        remote_src: true
+        mode: preserve
+
+    - name: Suspend active LIMS jobs
+      ansible.builtin.replace:
+        path: /etc/crontab
+        regexp: '^(?!\s*#)(.*\b(?:(?:{{ lims_maintenance_jobs | join("|") }})\.php|save-jobstats\.sh)\b.*)$'
+        replace: '#\1'
+
+    - name: Idle the host immediately before applying changes
+      ansible.builtin.include_role:
+        name: start-lims-services
+        tasks_from: idle.yml
+      when: lims_maintenance_operation != 'preflight'
+
+    - name: Inspect the deployed release
+      ansible.builtin.include_tasks: check.yml
+      when: lims_maintenance_operation == 'preflight' and not ansible_check_mode
+
+    - name: Converge the host or Demo
+      ansible.builtin.include_tasks: apply.yml
+      when: lims_maintenance_operation != 'preflight' and not ansible_check_mode
+  always:
+    - name: Restore the schedule even after a failed dbutils command
+      block:
+        - name: Recover the original crontab
+          ansible.builtin.import_tasks: restore.yml
+      always:
+        - name: Resume the listener even if crontab recovery failed
+          ansible.builtin.include_role:
+            name: start-lims-services
+            tasks_from: resume.yml

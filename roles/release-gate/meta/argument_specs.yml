@@ -1,0 +1,20 @@
+---
+argument_specs:
+  checkout:
+    short_description: Validate a LIMS checkout before synchronizing it
+    options:
+      release_gate_label:
+        type: str
+        required: true
+      release_gate_dest:
+        type: path
+        required: true
+      release_gate_repo:
+        type: str
+        required: true
+      release_gate_branch:
+        type: str
+        required: true
+      release_gate_force:
+        type: bool
+        default: false

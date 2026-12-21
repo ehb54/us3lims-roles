@@ -1,0 +1,29 @@
+---
+- name: "Check for a crontab snapshot left by a run that died while the host was idled"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ lims_maintenance_snapshots.values() | list }}"
+  register: lims_leftover_crontab
+
+- name: Require maintenance recovery before a new installation
+  ansible.builtin.assert:
+    that:
+      - lims_leftover_crontab.results | selectattr('stat.exists') | list | length == 0
+    fail_msg: A previous run left a crontab snapshot. Recover that installation first.
+    quiet: true
+  when: lims_site_install | default(false) | bool
+
+- name: Refuse ambiguous recovery when more than one snapshot exists
+  ansible.builtin.assert:
+    that: lims_leftover_crontab.results | selectattr('stat.exists') | list | length <= 1
+    fail_msg: Multiple crontab snapshots exist. Reconcile the original schedule before continuing.
+    quiet: true
+
+- name: Restore the interrupted operation's schedule
+  ansible.builtin.include_tasks: restore.yml
+  vars:
+    lims_cron_snapshot: "{{ lims_interrupted.item }}"
+  loop: "{{ lims_leftover_crontab.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    loop_var: lims_interrupted
+    label: "{{ lims_interrupted.item }}"

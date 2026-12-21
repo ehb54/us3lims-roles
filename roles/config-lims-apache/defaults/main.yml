@@ -11,11 +11,9 @@ ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key"
 ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key" 
 server_admin: "{{ admin_email }}"
 server_name: "{{ hostname }}" 
-self_signed: 'no'
+self_signed: "{{ lims_server_self_signed | default('no') }}"
 certbot_admin_email: "{{ admin_email }}" 
 certbot_create_if_missing: true 
 certbot_create_method: 'standalone' 
-certbot_create_standalone_stop_services: httpd 
-certbot_certs: 
-        - domains: 
-              - "{{ server_name }}" 
+certbot_create_standalone_stop_services: "{{ lims_server_certbot_services | default('httpd') }}"
+certbot_certs: "{{ lims_server_certificates | default([{'domains': [server_name]}]) }}"
