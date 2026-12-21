@@ -21,7 +21,7 @@ running. Use a fresh environment to avoid older collections overriding pins.
 python3.12 -m venv /tmp/lims-roles-test
 . /tmp/lims-roles-test/bin/activate
 python -m pip install -r molecule/requirements.txt
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy install -r requirements.yml
 ansible-galaxy collection install -r molecule/requirements.yml
 python scripts/quality.py
 scripts/test-molecule.sh 8
