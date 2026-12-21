@@ -42,9 +42,29 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             install(self.archive, self.pack(), self.root, inspect_only=True, component="desktop")
         header = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
+        digest = self.pack("bin/us", header)
+        self.assertFalse(install(self.archive, digest, self.root, inspect_only=True, component="desktop"))
+        with self.assertRaises(ValueError):
+            install(self.archive, digest, self.root, inspect_only=True, component="analysis")
         digest = self.pack("bin/us_mpi_analysis", header)
         self.assertFalse(install(self.archive, digest, self.root, inspect_only=True, component="analysis"))
         self.assertFalse(self.root.exists())
+
+    def test_optional_somo_is_checked_when_present(self):
+        header = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
+        for payload in (header, b"not a program"):
+            with tarfile.open(self.archive, "w:gz") as archive:
+                for name, data in [("bin/us", header), ("bin/us3_somo", payload)]:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    member.mode = 0o755
+                    archive.addfile(member, io.BytesIO(data))
+            digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+            if payload == header:
+                self.assertTrue(install(self.archive, digest, self.root, component="desktop"))
+            else:
+                with self.assertRaisesRegex(ValueError, "bin/us3_somo"):
+                    install(self.archive, digest, self.root, component="desktop")
 
     def test_bad_inputs_leave_no_tree(self):
         self.pack()

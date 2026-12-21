@@ -143,7 +143,7 @@ of a build for another OS or architecture does not satisfy it.
 
 | Producer | Guest records and layout |
 |---|---|
-| UltraScan3 OL10 desktop and HPC builds | Two `runtime_archive` tar files named `desktop` and `analysis`. The desktop root contains `bin/us`, `bin/us3_somo` and libraries. The analysis root contains `bin/us_mpi_analysis` and matching libraries. Both require executable x86_64 ELF programs. Normalize upstream layouts during assembly, using regular files and directories only. Record both input and resulting digests. |
+| UltraScan3 OL10 desktop and HPC builds | Two `runtime_archive` tar files named `desktop` and `analysis`. The desktop requires `bin/us` and libraries. If supplied, `bin/us3_somo` is checked and receives launchers. The analysis root contains `bin/us_mpi_analysis` and matching libraries. Both require executable x86_64 ELF programs. Normalize upstream layouts during assembly, using regular files and directories only. Record both input and resulting digests. |
 | LIMS component repositories at the stack's resolved revisions | Seven self-contained `git_bundle` records named `us3_sql`, `us3lims_dbutils`, `us3lims_gridctl`, `us3lims_common`, `us3lims_webinfo`, `us3lims_newinst` and `us3lims_dbinst`. Each includes its 40-character `commit`, the selected release branch and a tracked `VERSION`. These are scripts, schemas and templates. No guest compilation occurs. |
 | OL10 repositories and approved platform builds | `rpm` records for the complete runtime dependency set. Include Git, Python bindings, Apache, PHP-FPM and extensions including Imagick, MariaDB, MUNGE, Slurm, environment modules, MPI and math libraries, Qt and Qwt, policy tools, mail, firewall, desktop and VNC dependencies, fonts and enabled site features. |
 

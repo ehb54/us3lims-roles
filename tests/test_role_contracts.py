@@ -40,6 +40,26 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_desktop_launchers_follow_installed_programs(self):
+        roles = ROOT / "roles"
+        favorites = roles / "config-lims-gui/templates/00-favorite-apps.j2"
+        toolbar = roles / "install-vncserver-el10/templates/icewm-toolbar.j2"
+        icons = load("roles/config-lims-gui/tasks/desktops.yml")[1]["loop"]
+        tasks = [{"ansible.builtin.set_fact": {
+            "favorites": "{{ lookup('template', '" + str(favorites) + "') }}",
+            "toolbar": "{{ lookup('template', '" + str(toolbar) + "') }}",
+            "icons": icons,
+        }}, {"ansible.builtin.assert": {"that": [
+            "('us_somo.desktop' in favorites) == expected",
+            "('us_somo.desktop' in icons) == expected",
+            "('us3_somo' in toolbar) == expected",
+            "('us_comproject.desktop' in favorites) == install_commercial",
+            "'ultrascan.desktop' in icons and 'ultrascan.desktop' in favorites",
+        ]}}]
+        for settings in [{}, {"lims_desktop_has_somo": False}, {"lims_desktop_has_somo": True}]:
+            check_tasks(tasks, dict(settings, expected=settings.get("lims_desktop_has_somo", True),
+                                    install_commercial=bool(settings), qt_version="6.12.0", qwt_version="6.3.0"))
+
     def test_database_tls_selection(self):
         tasks = load("roles/config-lims-database/tasks/main.yml")
         tls = next(t for t in tasks if t["name"] == "Install the selected TLS material")

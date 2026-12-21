@@ -18,10 +18,21 @@
     path: "/opt/usiab/releases/{{ lims_packages_selected[item.component] }}/bin/{{ item.program }}"
   loop:
     - { component: desktop, program: us }
-    - { component: desktop, program: us3_somo }
     - { component: analysis, program: us_mpi_analysis }
   register: lims_packages_program
   failed_when: not lims_packages_program.stat.isreg | default(false) or not lims_packages_program.stat.executable | default(false)
+
+- name: Detect the optional SOMO desktop program
+  ansible.builtin.stat:
+    path: "/opt/usiab/releases/{{ lims_packages_selected.desktop }}/bin/us3_somo"
+  register: lims_packages_somo
+  failed_when: >-
+    lims_packages_somo.stat.exists and
+    (not lims_packages_somo.stat.isreg or not lims_packages_somo.stat.executable)
+
+- name: Select launchers for the installed desktop
+  ansible.builtin.set_fact:
+    lims_desktop_has_somo: "{{ lims_packages_somo.stat.exists }}"
 
 - name: Check the installed platform dependencies
   ansible.builtin.package_facts:
@@ -59,7 +70,7 @@
     argv: [ldd, "/opt/ultrascan3/bin/{{ item }}"]
   environment:
     LD_LIBRARY_PATH: "/opt/ultrascan3/lib:/opt/qt-{{ qt_version }}/lib:/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib"
-  loop: [us, us3_somo]
+  loop: "{{ ['us', 'us3_somo'] if lims_desktop_has_somo else ['us'] }}"
   register: lims_packages_libraries
   changed_when: false
   failed_when: >-

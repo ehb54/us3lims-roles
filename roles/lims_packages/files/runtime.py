@@ -23,13 +23,15 @@ def install(archive, expected, root, inspect_only=False, component=None):
         existing = target.exists()
         paths = set()
         files = set()
-        required = {"desktop": {"bin/us", "bin/us3_somo"}, "analysis": {"bin/us_mpi_analysis"}}.get(component, set())
+        required = {"desktop": {"bin/us"}, "analysis": {"bin/us_mpi_analysis"}}.get(component, set())
         with tarfile.open(fileobj=source) as package:
             for entry in package:
                 path = Path(entry.name)
                 if path.is_absolute() or ".." in path.parts or path in paths:
                     raise ValueError("Unexpected runtime path")
                 paths.add(path)
+                if component == "desktop" and str(path) == "bin/us3_somo":
+                    required.add(str(path))
                 if entry.isdir():
                     continue
                 if not entry.isfile() or not path.parts:

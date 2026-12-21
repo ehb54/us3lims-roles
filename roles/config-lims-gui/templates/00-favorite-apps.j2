@@ -1,0 +1,11 @@
+{% set apps = ['ultrascan.desktop'] %}
+{% if install_commercial | default(false) | bool %}
+{% set apps = apps + ['us_comproject.desktop'] %}
+{% endif %}
+{% if lims_desktop_has_somo | default(true) %}
+{% set apps = apps + ['us_somo.desktop'] %}
+{% endif %}
+{% set apps = apps + ['firefox.desktop', 'org.gnome.Evolution.desktop', 'org.gnome.Nautilus.desktop',
+                     'org.gnome.Software.desktop', 'yelp.desktop', 'org.gnome.Terminal.desktop'] %}
+[org/gnome/shell]
+favorite-apps = [ '{{ apps | join("', '") }}' ]
