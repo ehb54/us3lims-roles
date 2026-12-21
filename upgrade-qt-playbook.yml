@@ -5,14 +5,14 @@
 ## done after llvm/clang
 ## umontanahost  demeler9host
 
-#to do separately canterbury2host
+# to do separately canterbury2host
 ## done:
 ## ndsu, catalent, umn, latrobe, juelich, demeler2, hexalepyc, hexalryzen, konstanzhost, novavaxhost, rochehost, pennstatehost, zentriforce1host, zentriforce2host
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
 #  - name: System details
 #    debug: msg="{{ item }}"
@@ -35,234 +35,237 @@
 ## back to Qt 5, still installed in /opt (no Qt build; ultrascan3 recompiled in place again):
 ## ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='X'" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true" -e "run=1"
 
-  - name: Usage
-    ansible.builtin.debug:
-      msg: "\
-      Options:\n\
-      -e \"run=1\"                : actually run the build roles, otherwise, just gleaned info is displayed\n\
-      -e \"optimization='X'\"     : set optimization level. X contains your desired optimization flags (e.g. -m64,-march=native)\n\
-      _________________________ : note that VMs may need -m64 as on some vm hosts -march=native fails\n\
-      -e \"qt_force_rebuild=1\"   : recommended unless you *know* your qt,qwt & ultrascan are all compiled correctly\n\
-      -e \"keep_qt=1\"            : keep the installed qt, rebuild qwt, ultrascan & us_mpi_analysis against it (qwt-only upgrade). implies qt_force_rebuild\n\
-      _________________________ : add -e \"qt_version='X'\" if the installed qt is not {{ qt_version }}\n\
-      -e \"in_place=1\"           : keep the ultrascan3 checkouts at their commit and recompile them in place against this qt (idles the LIMS while it runs)\n\
-      _________________________ : required for qt 6, not with qt_force_rebuild or keep_qt. us3_branch must name the branch the checkouts are on\n\
-      -e \"qt_major_version=X\"   : qt major.minor, {{ qt_major_version }} by default; 6.12 for qt 6 (with qt_version 6.12.0 and in_place=1, LIMS 4.3.0 or later)\n\
-      -e \"qt_version=X\"         : qt version, {{ qt_version }} by default. qt 6 below EL10 is built with gcc-toolset-13, as are qwt and ultrascan3\n\
-      -e \"us3_branch='X'\"       : required branch specification. typically 'release-YYYY-Q#', perhaps 'master' on some systems\n\
-      -e \"us3_repo='X'\"         : optional git url to clone ultrascan3 from, e.g. a fork that has us3_branch. default https://github.com/ehb54/ultrascan3.git\n\
-      -e \"user_home='X'\"        : required home directory specification. typically '/home', but some client system have alternate home\n\
-      -e \"install_commercial=X\" : required true or false, no quotes. If true, will install/update us_comproject icon\n\
-      "
+    - name: Usage
+      ansible.builtin.debug:
+        msg: |
+          Options:
+          -e "run=1"                : actually run the build roles, otherwise, just gleaned info is displayed
+          -e "optimization='X'"     : set optimization level. X contains your desired optimization flags (e.g. -m64,-march=native)
+          _________________________ : note that VMs may need -m64 as on some vm hosts -march=native fails
+          -e "qt_force_rebuild=1"   : recommended unless you *know* your qt,qwt & ultrascan are all compiled correctly
+          -e "keep_qt=1"            : keep the installed qt, rebuild qwt, ultrascan & us_mpi_analysis against it (qwt-only upgrade). implies qt_force_rebuild
+          _________________________ : add -e "qt_version='X'" if the installed qt is not {{ qt_version }}
+          -e "in_place=1"           : keep the ultrascan3 checkouts at their commit and recompile them in place against this qt (idles the LIMS while it runs)
+          _________________________ : required for qt 6, not with qt_force_rebuild or keep_qt. us3_branch must name the branch the checkouts are on
+          -e "qt_major_version=X"   : qt major.minor, {{ qt_major_version }} by default; 6.12 for qt 6 (with qt_version 6.12.0 and in_place=1, LIMS 4.3.0 or later)
+          -e "qt_version=X"         : qt version, {{ qt_version }} by default. qt 6 below EL10 is built with gcc-toolset-13, as are qwt and ultrascan3
+          -e "us3_branch='X'"       : required branch specification. typically 'release-YYYY-Q#', perhaps 'master' on some systems
+          -e "us3_repo='X'"         : optional git url to clone ultrascan3 from, e.g. a fork that has us3_branch. default https://github.com/ehb54/ultrascan3.git
+          -e "user_home='X'"        : required home directory specification. typically '/home', but some client system have alternate home
+          -e "install_commercial=X" : required true or false, no quotes. If true, will install/update us_comproject icon
 
-  - name: validate optimization
-    fail:
-      msg: "use -e \"optimization='X'\" where X contains your desired optimization flags (-m64,-march=native)"
-    when: optimization is not defined and run is defined
+    - name: Validate optimization
+      ansible.builtin.fail:
+        msg: "use -e \"optimization='X'\" where X contains your desired optimization flags (-m64,-march=native)"
+      when: optimization is not defined and run is defined
 
-  - name: validate branch
-    fail:
-      msg: "use -e \"us3_branch='X'\" required branch specification. typically 'release-YYYY-Q#', perhaps 'master' on some systems"
-    when: us3_branch is not defined and run is defined
+    - name: Validate branch
+      ansible.builtin.fail:
+        msg: "use -e \"us3_branch='X'\" required branch specification. typically 'release-YYYY-Q#', perhaps 'master' on some systems"
+      when: us3_branch is not defined and run is defined
 
-  - name: validate user_home
-    fail:
-      msg: "use -e \"user_home='X'\" required home directory specification. typically '/home', but some client system have alternate home"
-    when: user_home is not defined and run is defined
+    - name: Validate user_home
+      ansible.builtin.fail:
+        msg: "use -e \"user_home='X'\" required home directory specification. typically '/home', but some client system have alternate home"
+      when: user_home is not defined and run is defined
 
-  - name: validate install_commercial
-    fail:
-      msg: "use -e \"install_commercial=X\". Required true or false, no quotes. If true, will install/update us_comproject icon"
-    when: install_commercial is not defined and run is defined
+    - name: Validate install_commercial
+      ansible.builtin.fail:
+        msg: "use -e \"install_commercial=X\". Required true or false, no quotes. If true, will install/update us_comproject icon"
+      when: install_commercial is not defined and run is defined
 
-  ## EL8: run every task with the system python, as the install play does (ultrascan-tickets#1311): its rpm
-  ## python libraries belong to platform-python, and build-qt's llvm-toolset brings a newer python3.
-  - name: use platform-python on EL8
-    ansible.builtin.set_fact:
-      ansible_python_interpreter: /usr/libexec/platform-python
-    when:
-      - ansible_facts['os_family'] == "RedHat"
-      - ansible_facts['distribution_major_version'] | int == 8
-      - ansible_python_interpreter is not defined or ansible_python_interpreter is match('auto')
+    ## EL8: run every task with the system python, as the install play does (ultrascan-tickets#1311): its rpm
+    ## python libraries belong to platform-python, and build-qt's llvm-toolset brings a newer python3.
+    - name: Use platform-python on EL8
+      ansible.builtin.set_fact:
+        ansible_python_interpreter: /usr/libexec/platform-python
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+        - ansible_facts['distribution_major_version'] | int == 8
+        - ansible_python_interpreter is not defined or ansible_python_interpreter is match('auto')
 
-  ## The CodeReady Builder / PowerTools repo id, as the install play names it: Oracle Linux calls it
-  ## ol<N>_codeready_builder and RHEL codeready-builder-for-rhel-<N>-<arch>-rpms (ultrascan-tickets#1463)
-  - name: set powertools / crb
-    set_fact:
-      powertools: >-
-        {{ 'codeready-builder-for-rhel-' ~ ansible_facts['distribution_major_version'] ~ '-' ~ ansible_facts['architecture'] ~ '-rpms'
-           if ansible_facts['distribution'] == 'RedHat' else
-           'ol' ~ ansible_facts['distribution_major_version'] ~ '_codeready_builder'
-           if ansible_facts['distribution'] == 'OracleLinux' else
-           'powertools' if ansible_facts['distribution_major_version'] == '8' else 'crb' }}
+    ## The CodeReady Builder / PowerTools repo id, as the install play names it: Oracle Linux calls it
+    ## ol<N>_codeready_builder and RHEL codeready-builder-for-rhel-<N>-<arch>-rpms (ultrascan-tickets#1463)
+    - name: Set powertools / crb
+      ansible.builtin.set_fact:
+        powertools: >-
+          {{ 'codeready-builder-for-rhel-' ~ ansible_facts['distribution_major_version'] ~ '-' ~ ansible_facts['architecture'] ~ '-rpms'
+             if ansible_facts['distribution'] == 'RedHat' else
+             'ol' ~ ansible_facts['distribution_major_version'] ~ '_codeready_builder'
+             if ansible_facts['distribution'] == 'OracleLinux' else
+             'powertools' if ansible_facts['distribution_major_version'] == '8' else 'crb' }}
 
-  - name: get qtinfo
-    shell: grep QTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $2 }'
-    register: qtinfo
+    - name: Get qtinfo
+      ansible.builtin.shell: grep QTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $2 }'
+      register: qtinfo
 
-  - name: get qwtinfo
-    shell: grep QWTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $4 }'
-    register: qwtinfo
+    - name: Get qwtinfo
+      ansible.builtin.shell: grep QWTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $4 }'
+      register: qwtinfo
 
-  - name: get mysqlversion
-    shell: 'if [ -e /bin/mysql ]; then mysql --version ; else echo "no /bin/mysql found"; fi'
-    register: mysqlinfo
+    - name: Get mysqlversion
+      ansible.builtin.shell: 'if [ -e /bin/mysql ]; then mysql --version ; else echo "no /bin/mysql found"; fi'
+      register: mysqlinfo
 
-  - name: get opensslversion
-    shell: openssl version
-    register: opensslinfo
+    - name: Get opensslversion
+      ansible.builtin.shell: openssl version
+      register: opensslinfo
 
-  - name: get phpversion
-    shell: 'if [ -e /usr/bin/php ]; then php -v ; else echo "no /usr/bin/php found"; fi'
-    register: phpinfo
+    - name: Get phpversion
+      ansible.builtin.shell: 'if [ -e /usr/bin/php ]; then php -v ; else echo "no /usr/bin/php found"; fi'
+      register: phpinfo
 
-  - name: get mpi version
-    shell: if [ -e /etc/modulefiles/mpi/mpich-x86_64 ]; then cmd=`egrep 'prepend-path\s+PATH\s+' /etc/modulefiles/mpi/mpich-x86_64 | awk '{ print $3 }'` && $cmd/mpicc -v; else echo 'no /etc/modulefiles/mpi/x86_64 found'; fi
-    register: mpiinfo
+    - name: Get mpi version
+      ansible.builtin.shell: if [ -e /etc/modulefiles/mpi/mpich-x86_64 ]; then cmd=`egrep 'prepend-path\s+PATH\s+' /etc/modulefiles/mpi/mpich-x86_64 | awk '{
+        print $3 }'` && $cmd/mpicc -v; else echo 'no /etc/modulefiles/mpi/x86_64 found'; fi
+      register: mpiinfo
 
-  - name: set facts
-    set_fact:
-      qt_version_ref:  "{{ qtinfo.stdout_lines[0] }}"
-      qwt_version_ref: "{{ qwtinfo.stdout_lines[0] }}"
-      os_version:  "{{ ansible_distribution }} {{ ansible_distribution_version }}"
-      mysql_version: "{{ mysqlinfo.stdout_lines[0] }}"
-      openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
-      php_version: "{{ phpinfo.stdout_lines[0] }}"
-      mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
-  - debug: msg="os_version {{ os_version }}\nqt_version_ref {{ qt_version_ref }}\nqwt_version_ref {{ qwt_version_ref }}\nmysql_version {{ mysql_version }}\nopenssl_version {{ openssl_version }}\nphp_version {{ php_version }}\nmpi_version {{ mpi_version }}"
+    - name: Set facts
+      ansible.builtin.set_fact:
+        qt_version_ref: "{{ qtinfo.stdout_lines[0] }}"
+        qwt_version_ref: "{{ qwtinfo.stdout_lines[0] }}"
+        os_version: "{{ ansible_distribution }} {{ ansible_distribution_version }}"
+        mysql_version: "{{ mysqlinfo.stdout_lines[0] }}"
+        openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
+        php_version: "{{ phpinfo.stdout_lines[0] }}"
+        mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
+    - ansible.builtin.debug: msg="os_version {{ os_version }}\nqt_version_ref {{ qt_version_ref }}\nqwt_version_ref {{ qwt_version_ref }}\nmysql_version {{
+        mysql_version }}\nopenssl_version {{ openssl_version }}\nphp_version {{ php_version }}\nmpi_version {{ mpi_version }}"
+    - name: Check if qt {{ qt_version }} is installed for keep_qt, using /opt/qt-{{ qt_version }}/lib/libQt5Core.so as a proxy
+      ansible.builtin.stat:
+        path: /opt/qt-{{ qt_version }}/lib/libQt5Core.so
+      register: qt_keep_installed_details
+      when: keep_qt is defined
 
-  - name: Check if qt {{ qt_version }} is installed for keep_qt, using /opt/qt-{{ qt_version }}/lib/libQt5Core.so as a proxy
-    stat:
-      path: /opt/qt-{{ qt_version }}/lib/libQt5Core.so
-    register: qt_keep_installed_details
-    when: keep_qt is defined
+    - name: Validate keep_qt qt_version
+      ansible.builtin.fail:
+        msg: "-e \"keep_qt=1\" keeps the installed qt, but /opt/qt-{{ qt_version }} is not installed. use -e \"qt_version='X'\" with the installed qt (the gui-build
+          modulefile has {{ qt_version_ref }})"
+      when: keep_qt is defined and run is defined and not qt_keep_installed_details.stat.exists
 
-  - name: validate keep_qt qt_version
-    fail:
-      msg: "-e \"keep_qt=1\" keeps the installed qt, but /opt/qt-{{ qt_version }} is not installed. use -e \"qt_version='X'\" with the installed qt (the gui-build modulefile has {{ qt_version_ref }})"
-    when: keep_qt is defined and run is defined and not qt_keep_installed_details.stat.exists
+    - name: Validate qt_version against qt_major_version
+      ansible.builtin.fail:
+        msg: "qt_version '{{ qt_version }}' is not a qt {{ qt_major_version }} release: set qt_major_version and qt_version together (e.g. 6.12 and 6.12.0)"
+      when: not (qt_version | string).startswith((qt_major_version | string) ~ '.')
 
-  - name: validate qt_version against qt_major_version
-    fail:
-      msg: "qt_version '{{ qt_version }}' is not a qt {{ qt_major_version }} release: set qt_major_version and qt_version together (e.g. 6.12 and 6.12.0)"
-    when: not (qt_version | string).startswith((qt_major_version | string) ~ '.')
+    ## build-qt builds Qt 5 with gcc-toolset-9, which EL10 does not have; it refuses there, but only after in_place idled the LIMS
+    - name: Validate qt 5 on EL10
+      ansible.builtin.fail:
+        msg: "EL{{ ansible_facts['distribution_major_version'] }} builds Qt 6 only: use -e \"qt_major_version=6.12\" -e \"qt_version=6.12.0\" -e \"in_place=1\""
+      when: qt_major_version is version('6', '<') and (ansible_facts['distribution_major_version'] | int) >= 10 and run is defined
 
-  ## build-qt builds Qt 5 with gcc-toolset-9, which EL10 does not have; it refuses there, but only after in_place idled the LIMS
-  - name: validate qt 5 on EL10
-    fail:
-      msg: "EL{{ ansible_facts['distribution_major_version'] }} builds Qt 6 only: use -e \"qt_major_version=6.12\" -e \"qt_version=6.12.0\" -e \"in_place=1\""
-    when: qt_major_version is version('6', '<') and (ansible_facts['distribution_major_version'] | int) >= 10 and run is defined
+    ## in_place (ultrascan-tickets#1463): the in-place rebuild of the OS-upgrade converge (ultrascan-tickets#1314). The
+    ## ultrascan3 checkouts, /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb, stay at their commit with any local changes;
+    ## build-us3 and build-us-mpi remove their old build output and recompile them where a program does not load this run's
+    ## Qt. qt_force_rebuild (and keep_qt, which sets it) moves both trees aside and clones new ones instead, so not with it.
+    ## Qt 6 takes in_place: its tree must already build with Qt 6.
+    - name: Validate in_place against qt_force_rebuild and keep_qt
+      ansible.builtin.fail:
+        msg: "-e \"in_place=1\" keeps the ultrascan3 checkouts and rebuilds them in place; qt_force_rebuild and keep_qt move them aside and clone new ones. Use one
+          or the other."
+      when: in_place is defined and (qt_force_rebuild is defined or keep_qt is defined)
 
-  ## in_place (ultrascan-tickets#1463): the in-place rebuild of the OS-upgrade converge (ultrascan-tickets#1314). The
-  ## ultrascan3 checkouts, /opt/ultrascan3 and {{ user_home }}/us3/us3-nodb, stay at their commit with any local changes;
-  ## build-us3 and build-us-mpi remove their old build output and recompile them where a program does not load this run's
-  ## Qt. qt_force_rebuild (and keep_qt, which sets it) moves both trees aside and clones new ones instead, so not with it.
-  ## Qt 6 takes in_place: its tree must already build with Qt 6.
-  - name: validate in_place against qt_force_rebuild and keep_qt
-    fail:
-      msg: "-e \"in_place=1\" keeps the ultrascan3 checkouts and rebuilds them in place; qt_force_rebuild and keep_qt move them aside and clone new ones. Use one or the other."
-    when: in_place is defined and (qt_force_rebuild is defined or keep_qt is defined)
+    - name: Validate qt 6 without in_place
+      ansible.builtin.fail:
+        msg: "qt {{ qt_major_version }} keeps the ultrascan3 checkouts and rebuilds them in place: add -e \"in_place=1\" (and drop qt_force_rebuild / keep_qt)"
+      when: qt_major_version is version('6', '>=') and in_place is not defined
 
-  - name: validate qt 6 without in_place
-    fail:
-      msg: "qt {{ qt_major_version }} keeps the ultrascan3 checkouts and rebuilds them in place: add -e \"in_place=1\" (and drop qt_force_rebuild / keep_qt)"
-    when: qt_major_version is version('6', '>=') and in_place is not defined
+    - name: In_place, look for the ultrascan3 checkouts it keeps
+      ansible.builtin.stat:
+        path: "{{ item }}/.git"
+      loop:
+        - /opt/ultrascan3
+        - "{{ user_home | default('/home') }}/us3/us3-nodb"
+      register: in_place_trees
+      when: in_place is defined
 
-  - name: in_place, look for the ultrascan3 checkouts it keeps
-    stat:
-      path: "{{ item }}/.git"
-    loop:
-      - /opt/ultrascan3
-      - "{{ user_home | default('/home') }}/us3/us3-nodb"
-    register: in_place_trees
-    when: in_place is defined
+    - name: In_place, refuse a host without them
+      ansible.builtin.fail:
+        msg: "-e \"in_place=1\" recompiles the ultrascan3 checkouts this host has, but it has no {{ in_place_trees.results | rejectattr('stat.exists') | map(attribute='item')
+          | join(', ') }}. Nothing was changed."
+      when: in_place is defined and in_place_trees.results | rejectattr('stat.exists') | list | length > 0
 
-  - name: in_place, refuse a host without them
-    fail:
-      msg: "-e \"in_place=1\" recompiles the ultrascan3 checkouts this host has, but it has no {{ in_place_trees.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}. Nothing was changed."
-    when: in_place is defined and in_place_trees.results | rejectattr('stat.exists') | list | length > 0
+    ## Read only: rev-parse and describe write no index (git status as root would leave .git/index root-owned)
+    - name: In_place, read the branch (or tag) each checkout is on
+      ansible.builtin.shell: |
+        b=$(git -c safe.directory={{ item }} -C {{ item }} rev-parse --abbrev-ref HEAD) || exit 1
+        [ "$b" = HEAD ] && b=$(git -c safe.directory={{ item }} -C {{ item }} describe --tags --exact-match 2> /dev/null || echo HEAD)
+        echo "$b"
+      loop:
+        - /opt/ultrascan3
+        - "{{ user_home | default('/home') }}/us3/us3-nodb"
+      register: in_place_refs
+      changed_when: false
+      when: in_place is defined
 
-  ## Read only: rev-parse and describe write no index (git status as root would leave .git/index root-owned)
-  - name: in_place, read the branch (or tag) each checkout is on
-    shell: |
-      b=$(git -c safe.directory={{ item }} -C {{ item }} rev-parse --abbrev-ref HEAD) || exit 1
-      [ "$b" = HEAD ] && b=$(git -c safe.directory={{ item }} -C {{ item }} describe --tags --exact-match 2> /dev/null || echo HEAD)
-      echo "$b"
-    loop:
-      - /opt/ultrascan3
-      - "{{ user_home | default('/home') }}/us3/us3-nodb"
-    register: in_place_refs
-    changed_when: false
-    when: in_place is defined
+    - name: In_place, refuse a us3_branch the checkouts are not on
+      ansible.builtin.fail:
+        msg: >-
+          -e "in_place=1" leaves the checkouts as they are: /opt/ultrascan3 is on '{{ in_place_refs.results[0].stdout }}' and
+          {{ in_place_refs.results[1].item }} on '{{ in_place_refs.results[1].stdout }}', but us3_branch is '{{ us3_branch | default('') }}'
+          (make-uma's update step checks it out). Set -e "us3_branch='X'" to the branch they are on. Nothing was changed.
+      when: in_place is defined and in_place_refs.results | map(attribute='stdout') | reject('equalto', us3_branch | default('') | string) | list | length > 0
 
-  - name: in_place, refuse a us3_branch the checkouts are not on
-    fail:
-      msg: >-
-        -e "in_place=1" leaves the checkouts as they are: /opt/ultrascan3 is on '{{ in_place_refs.results[0].stdout }}' and
-        {{ in_place_refs.results[1].item }} on '{{ in_place_refs.results[1].stdout }}', but us3_branch is '{{ us3_branch | default('') }}'
-        (make-uma's update step checks it out). Set -e "us3_branch='X'" to the branch they are on. Nothing was changed.
-    when: in_place is defined and in_place_refs.results | map(attribute='stdout') | reject('equalto', us3_branch | default('') | string) | list | length > 0
+    - name: In_place, read each checkout's VERSION
+      ansible.builtin.slurp:
+        src: "{{ item }}/VERSION"
+      loop:
+        - /opt/ultrascan3
+        - "{{ user_home | default('/home') }}/us3/us3-nodb"
+      register: in_place_versions
+      failed_when: false
+      when: in_place is defined
 
-  - name: in_place, read each checkout's VERSION
-    slurp:
-      src: "{{ item }}/VERSION"
-    loop:
-      - /opt/ultrascan3
-      - "{{ user_home | default('/home') }}/us3/us3-nodb"
-    register: in_place_versions
-    failed_when: false
-    when: in_place is defined
+    ## Qt 6: the ultrascan3 tree builds with Qt 6 from 4.1.0 (release-2026-Q2), SOMO from 4.3.0 (ultrascan3 main; release-2026-Q2 and -Q3
+    ## lack its Qt 6 fixes), so 4.3.0 or later; a tree without VERSION is older than 4.1.0. "-dev" and like suffixes are ignored.
+    - name: In_place, refuse qt 6 for a checkout before 4.3.0
+      ansible.builtin.fail:
+        msg: >-
+          Qt {{ qt_version }} needs ultrascan3 4.3.0 or later (SOMO builds with Qt 6 from 4.3.0), but
+          {{ in_place_versions.results | map(attribute='item') | zip(in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode')
+          | map('trim') | map('default', 'no VERSION file (older than 4.1.0)', true)) | map('join', ': ') | join(', ') }}.
+          Upgrade the LIMS to 4.3.0 or later on Qt 5 first. Nothing was changed.
+      when:
+        - in_place is defined
+        - qt_major_version is version('6', '>=')
+        - in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode') | map('trim') | map('regex_replace', '[^0-9.].*$', '') |
+          map('default', '0', true) | select('version', '4.3.0', '<') | list | length > 0
 
-  ## Qt 6: the ultrascan3 tree builds with Qt 6 from 4.1.0 (release-2026-Q2), SOMO from 4.3.0 (ultrascan3 main; release-2026-Q2 and -Q3
-  ## lack its Qt 6 fixes), so 4.3.0 or later; a tree without VERSION is older than 4.1.0. "-dev" and like suffixes are ignored.
-  - name: in_place, refuse qt 6 for a checkout before 4.3.0
-    fail:
-      msg: >-
-        Qt {{ qt_version }} needs ultrascan3 4.3.0 or later (SOMO builds with Qt 6 from 4.3.0), but
-        {{ in_place_versions.results | map(attribute='item') | zip(in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode') | map('trim') | map('default', 'no VERSION file (older than 4.1.0)', true)) | map('join', ': ') | join(', ') }}.
-        Upgrade the LIMS to 4.3.0 or later on Qt 5 first. Nothing was changed.
-    when:
-      - in_place is defined
-      - qt_major_version is version('6', '>=')
-      - in_place_versions.results | map(attribute='content') | map('default', '') | map('b64decode') | map('trim')
-        | map('regex_replace', '[^0-9.].*$', '') | map('default', '0', true) | select('version', '4.3.0', '<') | list | length > 0
+    - name: Keep_qt rebuilds qwt, ultrascan and us_mpi_analysis against the installed qt
+      ansible.builtin.set_fact:
+        qt_force_rebuild: true
+      when: keep_qt is defined
 
-  - name: keep_qt rebuilds qwt, ultrascan and us_mpi_analysis against the installed qt
-    set_fact:
-      qt_force_rebuild: true
-    when: keep_qt is defined
+    - name: "Check disk space"
+      ansible.builtin.shell: df -h
+      register: dfinfo
+    - ansible.builtin.debug: var=dfinfo.stdout_lines
+    - name: Exit if not run
+      ansible.builtin.meta: end_play
+      when: run is not defined
 
-  - name: "check disk space"
-    shell: df -h
-    register: dfinfo
-  - debug: var=dfinfo.stdout_lines
+    ## in_place: as for any LIMS upgrade, not on a busy host (Slurm jobs, or LIMS work uslims_jobs.php --busy reports), and
+    ## us3-listen is stopped for the run, so no job starts while us_mpi_analysis is replaced; post_tasks start it again. Only the
+    ## daemons stop (a runtime drop-in, as for the install play's preflight); the unit file is not changed.
+    - name: In_place, idle the LIMS for the rebuild
+      ansible.builtin.include_role:
+        name: start-lims-services
+        tasks_from: idle.yml
+      vars:
+        lims_idle_keep_unit: true
+      when: in_place is defined
 
-  - name: exit if not run
-    meta: end_play
-    when: run is not defined
-
-  ## in_place: as for any LIMS upgrade, not on a busy host (Slurm jobs, or LIMS work uslims_jobs.php --busy reports), and
-  ## us3-listen is stopped for the run, so no job starts while us_mpi_analysis is replaced; post_tasks start it again. Only the
-  ## daemons stop (a runtime drop-in, as for the install play's preflight); the unit file is not changed.
-  - name: in_place, idle the LIMS for the rebuild
-    include_role:
-      name: start-lims-services
-      tasks_from: idle.yml
-    vars:
-      lims_idle_keep_unit: true
-    when: in_place is defined
-
-  - name: in_place, refuse a busy host
-    fail:
-      msg: >-
-        The host is busy or its job state could not be read: {{ lims_idle_reasons | default([]) | join('; ') }}.
-        Nothing was changed. As us3 in {{ user_home }}/us3/lims/database/utils, php uslims_jobs.php --busy lists
-        each job. Rerun once it says idle.
-    when: in_place is defined and lims_host_busy | default(false) | bool
+    - name: In_place, refuse a busy host
+      ansible.builtin.fail:
+        msg: >-
+          The host is busy or its job state could not be read: {{ lims_idle_reasons | default([]) | join('; ') }}.
+          Nothing was changed. As us3 in {{ user_home }}/us3/lims/database/utils, php uslims_jobs.php --busy lists
+          each job. Rerun once it says idle.
+      when: in_place is defined and lims_host_busy | default(false) | bool
 
   roles:
   # lims-gui updates the desktop apps for the new path
-  #  - config-lims-gui 
+  #  - config-lims-gui
   # keep_qt keeps the installed qt (qwt-only upgrade)
   # Qt 5 (build-qt) or Qt 6 (build-qt6), from qt_major_version, as in the install play (ultrascan-tickets#1463)
     - role: build-qt
@@ -273,23 +276,23 @@
     - build-us3
     - install-rasmol
     - update-users-dotlocal
-### N.B. comment this next line for systems without mpi (GUI only sync'd systems)
+    ### N.B. comment this next line for systems without mpi (GUI only sync'd systems)
     - build-us-mpi
 
   ## in_place: us3-listen runs again once everything is rebuilt. Also when an earlier run that failed left it stopped
   ## (that run's idle step stopped it, so this run's found it stopped already).
   post_tasks:
-  - name: in_place, take away the idle step's runtime drop-in
-    include_role:
-      name: start-lims-services
-      tasks_from: resume.yml
-    when: in_place is defined
+    - name: In_place, take away the idle step's runtime drop-in
+      ansible.builtin.include_role:
+        name: start-lims-services
+        tasks_from: resume.yml
+      when: in_place is defined
 
-  - name: in_place, start us3-listen again
-    service:
-      name: us3-listen
-      state: started
-    when: in_place is defined and lims_idle_files.results[0].stat.exists | default(false)
+    - name: In_place, start us3-listen again
+      ansible.builtin.service:
+        name: us3-listen
+        state: started
+      when: in_place is defined and lims_idle_files.results[0].stat.exists | default(false)
 
   ## vars: on a play takes a mapping, not a sequence -- every entry here
   ## was written as "- key: value", a list of one-key mappings, which
@@ -297,9 +300,9 @@
   ## as a plain mapping instead; same keys, same values.
   vars:
     comp_opt: "{{ optimization }}"
-    qt_major_version:  "5.15"
-    qt_version:        "5.15.19"
-    qwt_version:       "6.3.0"
+    qt_major_version: "5.15"
+    qt_version: "5.15.19"
+    qwt_version: "6.3.0"
     # Qt 6 below EL10 is built with gcc-toolset-13 (install-qt6-playbook.yml), and Qwt and ultrascan3 with the same one;
     # Qt 5 with gcc-toolset-9. EL10 uses its system GCC (ultrascan-tickets#1463)
     gcc_toolset_version: "{{ '13' if qt_major_version is version('6', '>=') else '9' }}"
@@ -307,8 +310,6 @@
     us3_rebuild_in_place: "{{ in_place is defined }}"
     cores_for_parallel_compile: "{{ ansible_processor_vcpus }}"
 
-    slurm_cores : "{{ ansible_processor_vcpus }}"
-    slurm_sbatch_extras : ""
+    slurm_cores: "{{ ansible_processor_vcpus }}"
+    slurm_sbatch_extras: ""
     # slurm_sbatch_extras : "#SBATCH -O\n"
-
-    

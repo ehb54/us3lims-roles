@@ -4,63 +4,60 @@
 - hosts: commercialhosts academichostswithdbs
 
   vars_prompt:
-
     - name: pw
-      prompt: 'Encryption password [paste from pass {{ pass_from }}] '
+      prompt: "Encryption password [paste from pass {{ pass_from }}] "
       private: true
       confirm: true
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
-  pre_tasks:
+  gather_facts: true
+  remote_user: usadmin
+  become: true
 
-    - name: graceful exit
-      block: 
-        - name: store pw temporarily
+  pre_tasks:
+    - name: Graceful exit
+      block:
+        - name: Store pw temporarily
           delegate_to: localhost
           run_once: true
-          become: no
-          shell: echo '{{ pw }}' > {{ tmp_pass_file }} && chmod 600 {{ tmp_pass_file }}
-    
-        - name: fetch config files {{ config_dir }}
-          fetch:
-            src: '{{ item }}'
+          become: false
+          ansible.builtin.shell: echo '{{ pw }}' > {{ tmp_pass_file }} && chmod 600 {{ tmp_pass_file }}
+        - name: Fetch config files {{ config_dir }}
+          ansible.builtin.fetch:
+            src: "{{ item }}"
             dest: "{{ config_dir }}/"
-            flat: yes
-          with_items: '{{ config_files_full_path }}'
+            flat: true
+          with_items: "{{ config_files_full_path }}"
 
-        - name: set permissions of downloaded files {{ config_dir }}
+        - name: Set permissions of downloaded files {{ config_dir }}
           delegate_to: localhost
-          ansible.builtin.file :
+          ansible.builtin.file:
             dest: "{{ config_dir }}"
             recurse: true
             mode: g-rwx,o-rwx
             owner: usadmin
-    
-        - name: encrypt files
-          delegate_to: localhost
-          become: no
-          shell:
-            chdir: '{{ config_dir }}'
-            cmd: gpg -c --batch --yes --passphrase-file ~/.config_pass {{ item }}
-          with_items: '{{ config_files }}'
 
-        - name: remove unencrypted files
+        - name: Encrypt files
+          delegate_to: localhost
+          become: false
+          ansible.builtin.shell:
+            chdir: "{{ config_dir }}"
+            cmd: gpg -c --batch --yes --passphrase-file ~/.config_pass {{ item }}
+          with_items: "{{ config_files }}"
+
+        - name: Remove unencrypted files
           delegate_to: localhost
           ansible.builtin.file:
-            path: '{{ config_dir }}/{{ item }}'
+            path: "{{ config_dir }}/{{ item }}"
             state: absent
-          with_items: '{{ config_files }}'
+          with_items: "{{ config_files }}"
 
       always:
-        - name: remove temporary pw file
+        - name: Remove temporary pw file
           delegate_to: localhost
           run_once: true
-          become: no
+          become: false
           ansible.builtin.file:
-            path: '{{ tmp_pass_file }}'
+            path: "{{ tmp_pass_file }}"
             state: absent
 
   ## vars: on a play takes a mapping, not a sequence -- every entry here
@@ -70,13 +67,12 @@
   ## lists below a key are unaffected -- only the list-of-vars itself was
   ## wrong).
   vars:
-    config_dir    : "/home/usadmin/configs/{{ inventory_hostname }}"
-    pass_from     : "ansible/vault"
-    tmp_pass_file : "/home/usadmin/.config_pass"
-    config_files_full_path :
-        - /home/us3/lims/bin/listen-config.php
-        - /home/us3/lims/database/utils/db_config.php
-    config_files :
-        - listen-config.php
-        - db_config.php
-    
+    config_dir: "/home/usadmin/configs/{{ inventory_hostname }}"
+    pass_from: "ansible/vault"
+    tmp_pass_file: "/home/usadmin/.config_pass"
+    config_files_full_path:
+      - /home/us3/lims/bin/listen-config.php
+      - /home/us3/lims/database/utils/db_config.php
+    config_files:
+      - listen-config.php
+      - db_config.php

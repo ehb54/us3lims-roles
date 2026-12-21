@@ -1,8 +1,8 @@
-- name: install misc packages
-  dnf: 
+---
+- name: Install misc packages
+  ansible.builtin.dnf:
     enablerepo: "{{ powertools }}"
-    name: "{{ packages }}" 
+    name: "{{ packages }}"
 
-
-- name: install gpref via shell
-  shell: dnf --enablerepo={{ powertools }} install gperf -y
+- name: Install gpref via shell
+  ansible.builtin.shell: dnf --enablerepo={{ powertools }} install gperf -y

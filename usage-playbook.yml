@@ -3,50 +3,49 @@
 # academic & commercial hosts with dbs
 - hosts: commercialhosts academichostswithdbs
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
-    - name: build usage stats
-      shell:
+    - name: Build usage stats
+      ansible.builtin.shell:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --create
-      become: yes
+      become: true
       become_user: us3
 
-    - name: summary-info
-      shell:
+    - name: Summary-info
+      ansible.builtin.shell:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --summary-info{{ usage_opt }}
-      become: yes
+      become: true
       become_user: us3
       register: summaryinfo
 
-    - debug: msg="{{ summaryinfo.stdout }}"
-    - debug: msg="{{ summaryinfo.stderr }}"
-
-    - name: csv summary report
-      shell:
+    - ansible.builtin.debug: msg="{{ summaryinfo.stdout }}"
+    - ansible.builtin.debug: msg="{{ summaryinfo.stderr }}"
+    - name: Csv summary report
+      ansible.builtin.shell:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }} 2>&1 > {{ usage_csv }}
-      become: yes
+      become: true
       become_user: us3
 
-    - name: fetch csv summary report into {{ usage_dir }}
-      fetch:
+    - name: Fetch csv summary report into {{ usage_dir }}
+      ansible.builtin.fetch:
         src: /home/us3/lims/database/utils/{{ usage_csv }}
         dest: "{{ usage_dir }}/"
-        flat: yes
+        flat: true
 
   ## vars: on a play takes a mapping, not a sequence -- every entry here
   ## was written as "- key: value", a list of one-key mappings, which
   ## made ansible-playbook --syntax-check refuse this whole file. Written
   ## as a plain mapping instead; same keys, same values.
   vars:
-    start_year : 2020
-    end_year   : 2022
-    usage_dir  : "/home/usadmin/usage/{{ ansible_date_time.date }}"
+    start_year: 2020
+    end_year: 2022
+    usage_dir: "/home/usadmin/usage/{{ ansible_date_time.date }}"
     ## -e usage_by_cluster=true: report each cluster under the name it was
     ## recorded with, instead of grouped into sites (uslims_usage.php
     ## --by-cluster; needs a dbutils that has it), into <host>-by-cluster.csv.
@@ -54,4 +53,3 @@
     usage_by_cluster: false
     usage_opt: "{{ ' --by-cluster' if usage_by_cluster | bool else '' }}"
     usage_csv: "{{ inventory_hostname }}{{ '-by-cluster' if usage_by_cluster | bool else '' }}.csv"
-    

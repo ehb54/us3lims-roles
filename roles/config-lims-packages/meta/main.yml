@@ -1,4 +1,4 @@
---- 
+---
 dependencies:
-        -  geerlingguy.repo-epel
-        -  config-lims-php-stream
+  - geerlingguy.repo-epel
+  - config-lims-php-stream

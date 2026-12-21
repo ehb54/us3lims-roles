@@ -5,8 +5,8 @@
 # ? vars web_root etc
 # get basic setup from js2.genapp.rocks
 
-- name: certbot modules
-  yum:
+- name: Certbot modules
+  ansible.builtin.yum:
     name:
       - certbot
       - python3-certbot-apache
@@ -20,17 +20,17 @@
 #    patterns: "http*.conf"
 #    register: find_results
 
-#- name: remove /etc/httpd/conf.d/http*.conf
-#- file:
+# - name: remove /etc/httpd/conf.d/http*.conf
+# - file:
 #    path: "{{ item['path'] }}"
 #    state: absent
 #    with_items: "{{ find_results['files'] }}"
 
 - name: Copy over template /etc/httpd/conf.d/{{ item }}.conf
-  template: 
+  ansible.builtin.template:
     src: virthost.conf.j2
     dest: /etc/httpd/conf.d/{{ item }}.conf
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
   loop:
@@ -44,8 +44,8 @@
 
 # certbot loop
 
-- name: run certbot
-  shell:
+- name: Run certbot
+  ansible.builtin.shell:
     cmd: certbot --quiet --expand --apache -d {{ item }}.{{ domain_base }} -d www.{{ item }}.{{ domain_base }}
   loop:
     - somo
@@ -65,8 +65,8 @@
     state: directory
     owner: "us3"
     group: "{{ www_user }}"
-    mode: 0775
-    recurse: yes
+    mode: "0775"
+    recurse: true
   loop:
     - common
     - somo
@@ -77,11 +77,11 @@
     - ca
     - aucsolutions
 
-- name: Copy initial index.php 
-  template: 
+- name: Copy initial index.php
+  ansible.builtin.template:
     src: index.php.j2
     dest: "{{ www_base }}/{{ item }}/index.php"
-    mode: 0755
+    mode: "0755"
     owner: "us3"
     group: "{{ www_user }}"
   loop:
@@ -93,16 +93,8 @@
     - ca
     - aucsolutions
 
-
-- name: "reload daemon for httpd & restart"
+- name: "Reload daemon for httpd & restart"
   ansible.builtin.systemd:
     name: httpd
     state: restarted
-    daemon_reload: yes
-    
-  
-
-
-
-
-
+    daemon_reload: true
