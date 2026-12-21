@@ -288,21 +288,12 @@ retrying. Verify the listener against its prior state after a lost connection.
 
 ## Installer quality checks
 
-Run the same checks as the Installer quality workflow from the repository root
-in a Python 3.12 virtual environment.
-
-```sh
-python -m pip install ansible-core==2.16.14 ansible-lint==24.12.2 ansible-compat==26.6.0
-ansible-galaxy collection install -r requirements.yml
-python scripts/quality.py
-```
-
-The workflow checks syntax on both server entry points and the MPICH play,
-runs controller regressions, then follows role calls to lint production tasks
-and handlers. The selected rules cover error handling, permissions, change
-reporting, module names and command use. Run `ansible-lint --offline` for the
-wider repository report, including old examples, Molecule files and formatting.
-These checks do not qualify a build or a fresh host installation.
+The [testing guide](TESTING.md) covers the controller checks, the Oracle
+Linux 8 and 10 Molecule jobs, local reproduction and full-host qualification.
+Run `python scripts/quality.py` for the controller suite and
+`scripts/test-molecule.sh 8` or `scripts/test-molecule.sh 10` for an isolated
+target after installing the test dependencies. Use `ansible-lint --offline`
+for the broader repository report, including legacy examples and formatting.
 
 ### Retirement review
 

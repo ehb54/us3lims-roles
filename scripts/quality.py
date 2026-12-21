@@ -56,4 +56,6 @@ if __name__ == "__main__":
         "risky-shell-pipe,shell,syntax-check,latest,inline-env-var,no-free-form,"
         "literal-compare,deprecated-module,deprecated-local-action"
     )
-    subprocess.run(["ansible-lint", "--offline", "-t", rules, *production_files()], check=True)
+    scenario = Path("molecule/default")
+    checks = sorted(path for path in scenario.rglob("*.yml") if path.name != "molecule.yml")
+    subprocess.run(["ansible-lint", "--offline", "-t", rules, *production_files(), *checks], check=True)

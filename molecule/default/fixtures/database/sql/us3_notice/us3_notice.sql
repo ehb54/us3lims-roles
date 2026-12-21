@@ -1,0 +1,1 @@
+CREATE TABLE notices (id INT PRIMARY KEY);

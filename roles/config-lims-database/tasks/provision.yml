@@ -1,0 +1,103 @@
+---
+# The module tries the local socket before the supplied password on a new server.
+# Explicit rotation remains separate so ordinary runs never need the old password.
+- name: Initialize the local MariaDB administrator
+  ansible.mysql.mysql_user:
+    name: root
+    host: localhost
+    password: "{{ root_db_pass }}"
+    config_file: ""
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+    check_implicit_admin: true
+    state: present
+  no_log: true
+  when: root_old_db_pass is not defined
+
+- name: Change root database password
+  no_log: true
+  ansible.mysql.mysql_user:
+    name: "root"
+    host: "{{ item }}"
+    append_privs: true
+    password: "{{ root_db_pass }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_old_db_pass }}"
+    config_file: ""
+  with_items:
+    - "{{ hostname }}"
+    - 127.0.0.1
+    - ::1
+    - localhost
+  when: root_old_db_pass is defined
+
+- name: Remove anon user
+  no_log: true
+  ansible.mysql.mysql_user:
+    name: ""
+    host_all: true
+    state: absent
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+
+## mysql_install_db (MariaDB 10.3) leaves root@127.0.0.1, root@::1 and root@<hostname> with no
+## password; the tasks above set only root@localhost's unless root_old_db_pass is given
+## (ultrascan-tickets#1294). Nothing to do on MariaDB 10.4+.
+- name: Drop the root accounts that have no password
+  ansible.builtin.include_role:
+    name: secure-mariadb-root
+  vars:
+    mariadb_root_mode: apply
+    mariadb_root_login_password: "{{ root_db_pass }}"
+
+# An unreadable catalog must never authorize an import. The presence of
+# newus3.people is independent of socket authentication and ~/.my.cnf.
+- name: Inspect the installed database before importing any schema
+  ansible.mysql.mysql_query:
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+    config_file: ""
+    query: >-
+      SELECT COUNT(*) AS populated FROM information_schema.tables
+      WHERE table_schema='newus3' AND table_name='people'
+  register: lims_database_probe
+  changed_when: false
+  no_log: true
+  check_mode: false
+
+- name: Require an explicit database installation state
+  ansible.builtin.assert:
+    that:
+      - lims_database_probe.query_result | length == 1
+      - lims_database_probe.query_result[0] | length == 1
+      - lims_database_probe.query_result[0][0].populated | string in ['0', '1']
+      - not lims_site_install | default(false) | bool or lims_database_probe.query_result[0][0].populated | int == 0
+    fail_msg: Cannot establish a safe installation state. Check newus3.people and use maintenance for existing installations.
+    quiet: true
+
+- name: Configure schemas and character set from the verified installation state
+  vars:
+    first_install: "{{ lims_database_probe.query_result[0][0].populated | int == 0 }}"
+  block:
+    - name: Create databases and tables
+      ansible.builtin.import_tasks: create-database.yml
+
+    - name: Configure the server character set
+      ansible.builtin.import_tasks: charset-standard.yml
+
+- name: Create db grants
+  ansible.builtin.import_tasks: create-grants.yml
+
+## Earlier versions of create-grants.yml also made each account at the server's host name, which
+## the server ignores under skip-name-resolve; MariaDB 10.11 refuses grants to such an account
+## (ultrascan-tickets#1290). Nothing to do on a host this version built.
+- name: Drop the accounts at host names, which the server ignores
+  ansible.builtin.include_role:
+    name: mariadb-hostname-accounts
+  vars:
+    mariadb_hostname_mode: apply
+    mariadb_hostname_login_password: "{{ root_db_pass }}"

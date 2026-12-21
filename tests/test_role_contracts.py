@@ -64,7 +64,7 @@ class RoleContracts(unittest.TestCase):
                                 "expected": expected})
 
     def test_schema_import_guard(self):
-        tasks = load("roles/config-lims-database/tasks/main.yml")
+        tasks = load("roles/config-lims-database/tasks/provision.yml")
         probe = next(i for i, task in enumerate(tasks) if task.get("register") == "lims_database_probe")
         self.assertTrue(tasks[probe]["no_log"])
         self.assertNotIn("failed_when", tasks[probe])

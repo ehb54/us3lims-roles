@@ -1,0 +1,78 @@
+---
+- name: Create independent users with previous cluster choices
+  ansible.mysql.mysql_query:
+    query:
+      - "CREATE DATABASE {{ item }}"
+      - "CREATE TABLE {{ item }}.people (clusterAuthorizations VARCHAR(255) DEFAULT 'old')"
+      - "INSERT INTO {{ item }}.people VALUES ('custom1'), ('custom2')"
+  loop: [uslims3_Local, uslims3_Set, uslims3_Keep]
+
+- name: Create the site and instance configuration directories
+  ansible.builtin.file:
+    path: "/srv/www/htdocs/uslims3/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [uslims3_newlims, uslims3_Set]
+
+- name: Use the shipped local-only submission profile
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../roles/config-lims-lims/files/cluster_config.php.localonly"
+    dest: /srv/www/htdocs/uslims3/uslims3_newlims/cluster_config.php
+    mode: "0644"
+
+- name: Give one instance two active clusters and one disabled cluster
+  ansible.builtin.copy:
+    dest: /srv/www/htdocs/uslims3/uslims3_Set/cluster_config.php
+    mode: "0644"
+    content: |
+      <?php
+      $cluster_configuration = [
+          'alpha' => ['active' => true],
+          'gamma' => ['active' => false],
+          'beta' => ['active' => true]
+      ];
+
+- name: Require refusal of a batch containing an unknown instance
+  block:
+    - name: Request one valid and one missing database
+      ansible.builtin.include_role:
+        name: config-lims-lims
+        tasks_from: cluster-authorizations.yml
+      vars:
+        lims_cluster_targets: [uslims3_Local, uslims3_Missing]
+
+    - name: Fail if invalid targets were accepted
+      ansible.builtin.fail:
+        msg: Missing instance accepted
+  rescue:
+    - name: Require the target validation error
+      ansible.builtin.assert:
+        that: "'Unregistered or incomplete' in ansible_failed_result.msg"
+
+- name: Check that the refused request preserved the valid instance
+  ansible.mysql.mysql_query:
+    query: SELECT COUNT(*) AS n FROM uslims3_Local.people WHERE clusterAuthorizations LIKE 'custom%'
+  register: preserved
+  failed_when: preserved.query_result[0][0].n != 2
+
+- name: Apply the site profile and instance override to named users
+  ansible.builtin.include_role:
+    name: config-lims-lims
+    tasks_from: cluster-authorizations.yml
+  vars:
+    lims_cluster_targets: [uslims3_Local, uslims3_Set]
+
+- name: Add a new user with the column default and read all assignments
+  ansible.mysql.mysql_query:
+    query:
+      - "INSERT INTO {{ item }}.people () VALUES ()"
+      - "SELECT clusterAuthorizations FROM {{ item }}.people ORDER BY 1"
+  loop: [uslims3_Local, uslims3_Set, uslims3_Keep]
+  register: assignments
+
+- name: Verify existing users, future defaults and untouched individual choices
+  ansible.builtin.assert:
+    that:
+      - assignments.results[0].query_result[1] | map(attribute='clusterAuthorizations') | list == ['us3iab-node0'] * 3
+      - assignments.results[1].query_result[1] | map(attribute='clusterAuthorizations') | list == ['alpha:beta'] * 3
+      - assignments.results[2].query_result[1] | map(attribute='clusterAuthorizations') | list == ['custom1', 'custom2', 'old']
