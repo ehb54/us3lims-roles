@@ -76,12 +76,22 @@
         openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
         php_version: "{{ phpinfo.stdout_lines[0] }}"
         mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
-    - ansible.builtin.debug: msg="os_version {{ os_version }}\nqt_version_ref {{ qt_version_ref }}\nqwt_version_ref {{ qwt_version_ref }}\nmysql_version {{
-        mysql_version }}\nopenssl_version {{ openssl_version }}\nphp_version {{ php_version }}\nmpi_version {{ mpi_version }}"
+    - name: Report installed software versions
+      ansible.builtin.debug:
+        msg: |-
+          os_version {{ os_version }}
+          qt_version_ref {{ qt_version_ref }}
+          qwt_version_ref {{ qwt_version_ref }}
+          mysql_version {{ mysql_version }}
+          openssl_version {{ openssl_version }}
+          php_version {{ php_version }}
+          mpi_version {{ mpi_version }}
     - name: "Check disk space"
       ansible.builtin.shell: df -h
       register: dfinfo
-    - ansible.builtin.debug: var=dfinfo.stdout_lines
+    - name: Show disk usage output
+      ansible.builtin.debug:
+        var: dfinfo.stdout_lines
     - name: Exit if not run
       ansible.builtin.meta: end_play
       when: run is not defined

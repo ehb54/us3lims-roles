@@ -1,13 +1,13 @@
 ---
 # tasks file for build-us-mpi
 
-- name: Check if us-mpi already installed, using {{ us3_cluster_path }}/bin/us_mpi_analysis as a proxy
+- name: Check for the installed MPI analysis executable
   ansible.builtin.stat:
     path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
   register: us_mpi_installed_details
 
 - name: Install, configure and compile us_mpi_analysis
-  when: us_mpi_installed_details.stat.exists == false or rebuild_us_mpi == true
+  when: not us_mpi_installed_details.stat.exists or rebuild_us_mpi is true
 
   block:
     - name: Git clone ultrascan3 repository
@@ -24,9 +24,9 @@
         - utils
         - programs/us_mpi_analysis
       ignore_errors: true
-      when: rebuild_us_mpi == true
+      when: rebuild_us_mpi is true
 
-    - name: Create {{ us3_cluster_path }} directories
+    - name: Create the cluster installation directories
       ansible.builtin.file:
         path: "{{ us3_cluster_path }}/{{ item }}"
         mode: "0755"
@@ -62,7 +62,7 @@
         - build
         - install
 
-    - name: Copy libarchive.so.13 to {{ us3_cluster_path }}/lib
+    - name: Install libarchive in the cluster library directory
       ansible.builtin.copy:
         src: "{{ target_dir }}/libarchive/lib/libarchive.so.13"
         dest: "{{ us3_cluster_path }}/lib/libarchive.so.13"
@@ -70,7 +70,7 @@
 
 - name: Test mpi
   block:
-    - name: Empty {{ mpi_test_path }} directories
+    - name: Clear MPI test directories
       ansible.builtin.file:
         path: "{{ mpi_test_path }}/{{ item }}"
         state: absent
@@ -80,7 +80,7 @@
         - analysis
         - performance
 
-    - name: Create {{ mpi_test_path }} directories
+    - name: Create MPI test directories
       ansible.builtin.file:
         path: "{{ mpi_test_path }}/{{ item }}"
         mode: "0755"
@@ -136,7 +136,8 @@
         path: "{{ mpi_test_path }}/slurm/stderr"
       register: stat_slurm
 
-    - ansible.builtin.fail:
+    - name: Require a clean Slurm test
+      ansible.builtin.fail:
         msg: slurm Test failed
       when: stat_slurm.stat.isreg is not defined or stat_slurm.stat.size > 0
 
@@ -145,7 +146,8 @@
         path: "{{ mpi_test_path }}/analysis/test.stderr"
       register: stat_analysis
 
-    - ansible.builtin.fail:
+    - name: Require a clean analysis test
+      ansible.builtin.fail:
         msg: analysis Test failed
       when: stat_analysis.stat.isreg is not defined or stat_analysis.stat.size > 0
 
@@ -154,6 +156,7 @@
         path: "{{ mpi_test_path }}/analysis/output/analysis-results.tar"
       register: stat_analysis_output
 
-    - ansible.builtin.fail:
+    - name: Verify the MPI analysis result
+      ansible.builtin.fail:
         msg: Test failed - us mpi analysis did not produce expected analysis_results
       when: stat_analysis_output.stat.isreg is not defined or stat_analysis_output.stat.size == 0

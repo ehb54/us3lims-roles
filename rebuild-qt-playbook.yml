@@ -1,7 +1,8 @@
 ---
 # template playbook for applying a limited number of roles after updates
 # acacemic/public hosts
-- hosts: umnhost
+- name: Rebuild Qt and dependent applications
+  hosts: umnhost
   gather_facts: true
   remote_user: usadmin
   become: true
@@ -21,7 +22,9 @@
 #      with_items:
 #        - /lib64/libXext.so
 
-    - ansible.builtin.debug: msg="{{ ansible_processor_vcpus }}"
+    - name: Show processor count
+      ansible.builtin.debug:
+        msg: "{{ ansible_processor_vcpus }}"
   roles:
     #      - install-fail2ban
     #      - config-lims-scigap

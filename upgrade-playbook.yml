@@ -1,6 +1,7 @@
 ---
 # initial upgrade playbook, carefully add capabilities
-- hosts: allknownhosts
+- name: Inspect hosts and apply requested upgrades
+  hosts: allknownhosts
   gather_facts: true
   remote_user: usadmin
   become: true
@@ -48,12 +49,22 @@
         openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
         php_version: "{{ phpinfo.stdout_lines[0] }}"
         mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
-    - ansible.builtin.debug: msg="os_version {{ os_version }}\nqt_version {{ qt_version }}\nqwt_version {{ qwt_version }}\nmysql_version {{ mysql_version
-        }}\nopenssl_version {{ openssl_version }}\nphp_version {{ php_version }}\nmpi_version {{ mpi_version }}"
+    - name: Report installed software versions
+      ansible.builtin.debug:
+        msg: |-
+          os_version {{ os_version }}
+          qt_version {{ qt_version }}
+          qwt_version {{ qwt_version }}
+          mysql_version {{ mysql_version }}
+          openssl_version {{ openssl_version }}
+          php_version {{ php_version }}
+          mpi_version {{ mpi_version }}
     - name: "Check disk space"
       ansible.builtin.shell: df -h
       register: dfinfo
-    - ansible.builtin.debug: var=dfinfo.stdout_lines
+    - name: Show disk usage output
+      ansible.builtin.debug:
+        var: dfinfo.stdout_lines
     - name: Create temporary directory for dbutils clone
       ansible.builtin.tempfile:
         state: directory
@@ -70,22 +81,30 @@
     - name: Run us3lims_git_info.php
       ansible.builtin.shell: "cd {{ dbutils_tmp_dir.path }} && php uslims_git_info.php --quiet"
       register: gitinfo
-    - ansible.builtin.debug: var=gitinfo.stdout_lines
+    - name: Show checkout status output
+      ansible.builtin.debug:
+        var: gitinfo.stdout_lines
     - name: "Check rtunnel"
       ansible.builtin.shell: 'RTBIN=`ls -l /sbin/rtunnel`; RTRCL=`grep rtunnel /etc/rc.local | egrep -v "^\s*#"`; printf "rtunnel:\n%s\nrc.local:\n%s\n" "$RTBIN"
         "$RTRCL"'
       register: rtunnelinfo
-    - ansible.builtin.debug: var=rtunnelinfo.stdout_lines
+    - name: Show reverse tunnel status output
+      ansible.builtin.debug:
+        var: rtunnelinfo.stdout_lines
     - name: "Check rasmol"
       ansible.builtin.shell: 'if [ -e {{ ultrascan_path }}/bin64/rasmol ] && [ -x {{ ultrascan_path }}/bin64/rasmol ] && [ 0 -eq `env LD_LIBRARY_PATH={{ ultrascan_path
         }}/lib ldd {{ ultrascan_path }}/bin64/rasmol | grep "not found" | wc -l` ]; then echo "ok"; else echo "failed"; fi'
       register: rasmolinfo
-    - ansible.builtin.debug: var=rasmolinfo.stdout_lines
-    - ansible.builtin.include_role:
+    - name: Show RasMol status output
+      ansible.builtin.debug:
+        var: rasmolinfo.stdout_lines
+    - name: Install RasMol
+      ansible.builtin.include_role:
         name: install-rasmol
       when: rasmolinfo.stdout_lines[0] == "failed"
 
-    - ansible.builtin.include_role:
+    - name: Upgrade environment modules
+      ansible.builtin.include_role:
         name: upgrade-environment-modules
       when: upgrade_environment_modules | default(false)
 
@@ -118,18 +137,26 @@
         - name: Run us3lims_git_info.php --quiet --update-branch
           ansible.builtin.shell: "cd {{ dbutils_tmp_dir.path }} && php uslims_git_info.php --quiet --update-branch"
           register: gitupgradebranch
-        - ansible.builtin.debug: var=gitupgradebranch.stdout_lines
-        - ansible.builtin.debug: var=gitupgradebranch.stderr_lines
+        - name: Show branch update output
+          ansible.builtin.debug:
+            var: gitupgradebranch.stdout_lines
+        - name: Show branch update diagnostics
+          ansible.builtin.debug:
+            var: gitupgradebranch.stderr_lines
     - name: Upgrade git pull
       when: upgrade_git_pull
 
       block:
-        - name: Run us3lims_git_info.php --quiet --update-pull {{ upgrade_git_pull_use }} {{ upgrade_git_pull_build }}
+        - name: Pull requested repository updates
           ansible.builtin.shell: "cd {{ dbutils_tmp_dir.path }} && php uslims_git_info.php --quiet --update-pull {{ upgrade_git_pull_use }} {{ upgrade_git_pull_build
             }}"
           register: gitupgradepull
-        - ansible.builtin.debug: var=gitupgradepull.stdout_lines
-        - ansible.builtin.debug: var=gitupgradepull.stderr_lines
+        - name: Show pull output
+          ansible.builtin.debug:
+            var: gitupgradepull.stdout_lines
+        - name: Show pull diagnostics
+          ansible.builtin.debug:
+            var: gitupgradepull.stderr_lines
     - name: Remove temporary directory  {{ dbutils_tmp_dir.path }}
       ansible.builtin.file:
         path: "{{ dbutils_tmp_dir.path }}"

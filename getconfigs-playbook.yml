@@ -1,7 +1,8 @@
 ---
 # collect usage status
 # academic & commercial hosts with dbs
-- hosts: commercialhosts academichostswithdbs
+- name: Collect and encrypt LIMS configuration files
+  hosts: commercialhosts academichostswithdbs
 
   vars_prompt:
     - name: pw

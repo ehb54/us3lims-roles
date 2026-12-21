@@ -10,7 +10,8 @@
 # - hosts: demeler9
 # - hosts: sonarqubehost
 # - hosts: demeler3
-- hosts: insmed
+- name: Install Fail2ban on the selected hosts
+  hosts: insmed
   gather_facts: true
   remote_user: usadmin
   become: true

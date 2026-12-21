@@ -1,6 +1,7 @@
 ---
 # tasks file for install-demo-dbinst
-- ansible.builtin.set_fact:
+- name: Default the home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 

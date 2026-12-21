@@ -1,6 +1,7 @@
 ---
 # tasks file for config-aucsol-backup
-- ansible.builtin.set_fact:
+- name: Default the home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
@@ -11,7 +12,7 @@
   failed_when: not db_config_details.stat.exists
 
 # needed for backup to run (methinks exclusively for $lock_dir)
-- name: Check if {{ user_home }}/us3/lims/bin/listen-config.php exists
+- name: Check for the listener configuration
   ansible.builtin.stat:
     path: "{{ user_home }}/us3/lims/bin/listen-config.php"
   register: listen_config_details
@@ -64,7 +65,7 @@
     regexp: "SET_EMAIL"
     replace: "{{ admin_email }}"
 
-- name: Replace SET-{{ item }} in ~us3/lims/database/utils/db_config_aucsol.php
+- name: Replace the backup configuration placeholder for {{ item }}
   ansible.builtin.replace:
     path: "{{ user_home }}/us3/lims/database/utils/db_config_aucsol.php"
     regexp: "SET-{{ item }}"

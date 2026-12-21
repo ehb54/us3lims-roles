@@ -1,6 +1,7 @@
 ---
 # playbook for installing a new cluster
-- hosts: localhost
+- name: Build the UltraScan cluster software
+  hosts: localhost
   remote_user: us3
 
   # uncomment if running on localhost

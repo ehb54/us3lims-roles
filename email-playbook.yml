@@ -1,7 +1,8 @@
 ---
 # collect emails
 # academic hosts with dbs
-- hosts: academichostswithdbs
+- name: Collect academic user email addresses
+  hosts: academichostswithdbs
 # commerical hosts
 # - hosts: commercialhosts
 
@@ -21,7 +22,7 @@
         cmd: git pull
       become: true
       become_user: us3
-      when: update_git == true
+      when: update_git is true
 
     - name: Ensure directory to retrieve emails
       ansible.builtin.file:

@@ -1,13 +1,13 @@
 ---
-- name: Check if qt already installed, using {{ target_dir }}/qt-{{ qt_version }}/lib/libQt5Core.so as a proxy
+- name: Check for the installed Qt core library
   ansible.builtin.stat:
     path: "{{ target_dir }}/qt-{{ qt_version }}/lib/libQt5Core.so"
   register: qt_installed_details
 
 - name: Install, configure and compile qt
-  when: qt_installed_details.stat.exists == false or qt_force_rebuild is defined
+  when: not qt_installed_details.stat.exists or qt_force_rebuild is defined
   block:
-    - name: Check if qt-everywhere-src-{{ qt_version }}.tar.xz is downloaded
+    - name: Check for the Qt source archive
       ansible.builtin.stat:
         path: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}.tar.xz"
       register: qt_src_details
@@ -16,9 +16,9 @@
       ansible.builtin.get_url:
         url: https://download.qt.io/archive/qt/{{ qt_major_version }}/{{ qt_version }}/single/qt-everywhere-opensource-src-{{ qt_version }}.tar.xz
         dest: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}.tar.xz"
-      when: qt_src_details.stat.exists == false
+      when: not qt_src_details.stat.exists
 
-    - name: Check if qt-everywhere-src-{{ qt_version }}.tar.xz is extracted
+    - name: Check for extracted Qt sources
       ansible.builtin.stat:
         path: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}"
       register: qt_src_extracted_details
@@ -27,7 +27,7 @@
       ansible.builtin.command:
         chdir: "{{ target_dir }}"
         cmd: tar Jxf qt-everywhere-src-{{ qt_version }}.tar.xz
-      when: qt_src_extracted_details.stat.exists == false
+      when: not qt_src_extracted_details.stat.exists
 
     - name: Replace libs in qmake.conf
       ansible.builtin.replace:
@@ -35,7 +35,7 @@
         regexp: "X11R6/"
         replace: ""
 
-    - name: Add -march=native to '{{ target_dir }}/qt-everywhere-src-{{ qt_version }}/qtbase/mkspecs/common/g++-base.conf'
+    - name: Enable native CPU optimization for Qt
       ansible.builtin.blockinfile:
         path: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}/qtbase/mkspecs/common/g++-base.conf"
         block: |
@@ -81,19 +81,19 @@
           > {{ target_dir }}/qt-everywhere-src-{{ qt_version }}/install.stdout
           2> {{ target_dir }}/qt-everywhere-src-{{ qt_version }}/install.stderr
 
-    - name: Remove old symlink from {{ target_dir }}/qt to {{ target_dir }}/qt-{{ qt_version }} if it exists
+    - name: Remove the previous Qt link
       ansible.builtin.file:
         path: "{{ target_dir }}/qt"
         state: absent
       ignore_errors: true
 
-    - name: Create symlink from {{ target_dir }}/qt to {{ target_dir }}/qt-{{ qt_version }}
+    - name: Link the selected Qt installation
       ansible.builtin.file:
         src: "{{ target_dir }}/qt-{{ qt_version }}"
         dest: "{{ target_dir }}/qt"
         state: link
 
-    - name: Remove old symlink from {{ target_dir }}/qt-{{ qt_version }}/fonts to /usr/share/fonts if it exists
+    - name: Remove the old Qt fonts link
       ansible.builtin.file:
         path: "{{ target_dir }}/qt-{{ qt_version }}/lib/fonts"
         state: absent

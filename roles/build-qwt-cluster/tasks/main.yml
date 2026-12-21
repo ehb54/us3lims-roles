@@ -1,13 +1,13 @@
 ---
-- name: Check if qwt already installed, using /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so as a proxy
+- name: Check for the installed Qwt library
   ansible.builtin.stat:
     path: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so"
   register: qwt_installed_details
 
 - name: Install, configure and compile qwt
-  when: qwt_installed_details.stat.exists == false
+  when: not qwt_installed_details.stat.exists
   block:
-    - name: Check if qwt-{{ qwt_version }}.tar.bz2 is downloaded
+    - name: Check for the Qwt archive
       ansible.builtin.stat:
         path: "{{ target_dir }}/qwt-{{ qwt_version }}.tar.bz2"
       register: qwt_src_details
@@ -19,9 +19,9 @@
         url: https://versaweb.dl.sourceforge.net/project/qwt/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2
         dest: "{{ target_dir }}/qwt-{{ qwt_version }}.tar.bz2"
 
-      when: qwt_src_details.stat.exists == false
+      when: not qwt_src_details.stat.exists
 
-    - name: Check if qwt-{{ qwt_version }}.tar.bz2 is extracted
+    - name: Check for extracted Qwt sources
       ansible.builtin.stat:
         path: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}/qwt.pro"
       register: qwt_src_extracted_details
@@ -31,13 +31,13 @@
         path: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
         state: directory
         mode: "0755"
-      when: qwt_src_extracted_details.stat.exists == false
+      when: not qwt_src_extracted_details.stat.exists
 
     - name: Extract qwt-{{ qwt_version }}
       ansible.builtin.command:
         chdir: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
         cmd: tar jxf {{ target_dir }}/qwt-{{ qwt_version }}.tar.bz2 --strip-components=1
-      when: qwt_src_extracted_details.stat.exists == false
+      when: not qwt_src_extracted_details.stat.exists
 
     - name: Configure qwt
       ansible.builtin.shell:
