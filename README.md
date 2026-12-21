@@ -51,9 +51,12 @@ This table describes the server installer's compatibility check, not release
 approval. The 4.3.0 candidate is still in development. The check uses the
 numeric part of versions such as `4.3.0-dev`. Checkout checks still require
 the applicable VERSION and ref rules below. Other EL combinations are refused.
-Set both Qt play variables via extra vars, e.g.
+The Qt and Qwt defaults now live in `roles/site-release-defaults`. Review
+existing inventory overrides before the first run. Supply both Qt variables
+as quoted strings in inventory or via extra vars, e.g.
 `-e qt_major_version=6.12 -e qt_version=6.12.0` for that Qt release.
-The default pair is 5.15 and 5.15.19. On EL10 this pair is rejected before
+Qt 6 on EL8 also needs the matching GCC toolset (see install-qt6-playbook.yml).
+The default Qt pair is 5.15 and 5.15.19. On EL10 this pair is rejected before
 any package setup, including when Qt 5 is already installed.
 
 Check just the requested inputs against the target facts for a 4.2.0 host
@@ -68,7 +71,28 @@ This checks the hostname, requested versions and component pins. It does
 not inspect the existing checkout or certify readiness. Run the full play
 only on the intended fresh host with the required site inputs. To run the
 controller regression suite with synthetic facts and no target, use
-`python3 tests/test_compatibility.py -v` in the controller environment.
+`python3 -m unittest discover -s tests -v` in the controller environment.
+
+### Site inputs and repeat runs
+
+- Fresh installations through `site.yml` require `lims_admin_public_keys` in
+  encrypted site variables. Map each Linux login to one OpenSSH public key.
+  These logins receive wheel and VNC access at initial provisioning. The
+  legacy entry point preserves its existing initial account list when the
+  mapping is omitted. Neither path reconciles removed users on later runs.
+  The mapping controls OS and VNC accounts only. Database seeds are unchanged.
+- `NO_LIMS` accepts Boolean values and their usual command-line forms.
+  Use the legacy entry point for non-LIMS deployments. The new entry point
+  accepts installation only. Keep both the release and Qt selections stable
+  when resuming an interrupted installation using the legacy command.
+- MariaDB and slurmd use systemd priority drop-ins. A running process at the
+  requested priority keeps its PID. An existing full slurmd unit override
+  remains in place. Review that file against the vendor unit after upgrades.
+- The first source build without a matching MPICH record rebuilds the library.
+  Later runs check the resolved source revision, compiler, build recipe, runtime
+  files and version. A change requires rebuilding dependent applications.
+- The server play still disables SELinux. Passing the compatibility check
+  does not establish an enforcing deployment or qualify a release.
 
 ### Some required variable definitons: 
 

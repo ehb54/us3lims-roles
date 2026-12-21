@@ -1,20 +1,6 @@
 ---
-# tasks file for renice-mariadb
-
-- name: copy nice.conf to /etc/systemd/system/mariadb.service.d
-  ansible.builtin.copy:
-    src: nice.conf
-    dest: /etc/systemd/system/mariadb.service.d/nice.conf
-    owner: root
-    group: root
-    mode: '0644'
-
-- name: reload systemd daemon
-  systemd:
-       daemon_reload: yes
-
-- name: restart MariaDB
-  service:
-       name: mariadb
-       enabled: yes
-       state: restarted
+- name: Apply the mariadb priority
+  ansible.builtin.include_role:
+    name: lims_service_priority
+  vars:
+    lims_priority_unit: mariadb

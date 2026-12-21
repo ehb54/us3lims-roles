@@ -1,76 +1,53 @@
 ---
-- name: Ensure previous MPICH RPMs are absent
+- name: Manage the source-built MPI runtime
   become: true
-  package:
-    name:
-      - mpich
-      - mpich-devel
-    state: absent
-  ignore_errors: yes
+  block:
+    - name: Remove conflicting distribution packages
+      ansible.builtin.package:
+        name: [mpich, mpich-devel]
+        state: absent
+      register: mpich_packages
 
-- name: Clone MPICH GitHub repository
-  git:
-    repo: https://github.com/pmodels/mpich.git
-    dest: /usr/local/src/mpich
-    version: "{{ mpich_version }}"
-    force: yes
-  become: true
+    - name: Resolve the requested MPICH revision
+      ansible.builtin.git:
+        repo: https://github.com/pmodels/mpich.git
+        dest: /usr/local/src/mpich
+        version: "{{ mpich_version }}"
+        force: true
+      register: mpich_source
 
-- name: Initialize submodules
-  command: git submodule update --init
-  args:
-    chdir: /usr/local/src/mpich
-  become: true
+    - name: Identify the compiler used by configure
+      ansible.builtin.command: cc --version
+      register: mpich_compiler
+      changed_when: false
+      when: not ansible_check_mode
 
-- name: Run autogen.sh
-  command: ./autogen.sh
-  args:
-    chdir: /usr/local/src/mpich
-  become: true
+    - name: Identify the requested source, compiler and build recipe
+      ansible.builtin.set_fact:
+        mpich_build_id: >-
+          {{ [mpich_source.after, mpich_compiler.stdout,
+              lookup('ansible.builtin.file', role_path ~ '/tasks/compile.yml')]
+             | to_json | hash('sha256') }}
+      when: not ansible_check_mode
 
-- name: Configure MPICH
-  shell: >
-    umask 022 &&
-    ./configure
-    --prefix=/usr/lib64/mpich
-    --libdir=/usr/lib64/mpich/lib
-    --includedir=/usr/include/mpich-x86_64
-    --docdir=/usr/share/doc/mpich
-    --mandir=/usr/share/man/mpich-x86_64
-    --with-pm=hydra
-    --enable-shared
-    --disable-fortran
-  args:
-    chdir: /usr/local/src/mpich
-    creates: /usr/local/src/mpich/Makefile
-  become: true
+    - name: Check whether the requested MPICH build is usable
+      ansible.builtin.include_tasks: inspect.yml
+      when: not ansible_check_mode
 
-- name: Compile MPICH
-  shell: umask 022 && make -j {{ ansible_processor_vcpus }}
-  args:
-    chdir: /usr/local/src/mpich
-  become: true
+    - name: Build MPICH if its inputs or installed runtime changed
+      ansible.builtin.include_tasks: compile.yml
+      when:
+        - not ansible_check_mode
+        - mpich_packages is changed or not mpich_build_current | bool
 
-- name: Install MPICH
-  shell: umask 022 && make install
-  args:
-    chdir: /usr/local/src/mpich
-  become: true
+    - name: Ensure modulefile directory exists
+      ansible.builtin.file:
+        path: /usr/share/modulefiles/mpi
+        state: directory
+        mode: '0755'
 
-- name: Ensure modulefile directory exists
-  file:
-    path: /usr/share/modulefiles/mpi
-    state: directory
-    mode: '0755'
-  become: true
-
-- name: Deploy MPICH modulefile
-  template:
-    src: mpich-x86_64.module.j2
-    dest: /usr/share/modulefiles/mpi/mpich-x86_64
-    mode: '0644'
-  become: true
-
-- name: Reminder to rebuild dependent software
-  debug:
-    msg: "NOTE: us_mpi_analysis should be rebuilt with the new version of MPICH"
+    - name: Deploy MPICH modulefile
+      ansible.builtin.template:
+        src: mpich-x86_64.module.j2
+        dest: /usr/share/modulefiles/mpi/mpich-x86_64
+        mode: '0644'

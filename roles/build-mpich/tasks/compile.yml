@@ -1,0 +1,48 @@
+---
+- name: Invalidate the old build before changing any installed files
+  ansible.builtin.file:
+    path: /usr/lib64/mpich/.lims-build
+    state: absent
+
+- name: Clean an earlier configured tree before rebuilding
+  ansible.builtin.command:
+    cmd: make distclean
+    chdir: /usr/local/src/mpich
+    removes: /usr/local/src/mpich/Makefile
+
+- name: Configure and install MPICH from the resolved source tree
+  ansible.builtin.shell: |
+    set -e
+    umask 022
+    git submodule update --init
+    ./autogen.sh
+    ./configure \
+      --prefix=/usr/lib64/mpich \
+      --libdir=/usr/lib64/mpich/lib \
+      --includedir=/usr/include/mpich-x86_64 \
+      --docdir=/usr/share/doc/mpich \
+      --mandir=/usr/share/man/mpich-x86_64 \
+      --with-pm=hydra --enable-shared --disable-fortran
+    make -j {{ ansible_processor_vcpus | int }}
+    make install
+  args:
+    chdir: /usr/local/src/mpich
+  changed_when: true
+
+- name: Verify MPICH before recording this build
+  ansible.builtin.import_tasks: verify.yml
+
+- name: Require a complete MPICH installation
+  ansible.builtin.assert:
+    that: mpich_runtime_valid | bool
+    fail_msg: The installed MPICH version or required files do not match the build.
+
+- name: Record a successful source build
+  ansible.builtin.copy:
+    dest: /usr/lib64/mpich/.lims-build
+    content: "{{ mpich_build_id }}\n"
+    mode: '0644'
+
+- name: Report the change to the MPI runtime
+  ansible.builtin.debug:
+    msg: Rebuild us_mpi_analysis against this MPICH version.
