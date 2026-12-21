@@ -28,7 +28,9 @@
 - name: Install the Imagick extension
   ansible.builtin.shell:
     cmd: umask 022 && /usr/bin/pecl install -f imagick-{{ lims_php_imagick_version | quote }}
-    stdin: ""
+    # Empty stdin leaves PECL attached to the SSH terminal waiting for a prefix.
+    stdin: "autodetect"
+  timeout: 900
   changed_when: true
   when:
     - lims_install_method | default('source') == 'source'
