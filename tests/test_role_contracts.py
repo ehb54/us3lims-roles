@@ -147,7 +147,7 @@ class RoleContracts(unittest.TestCase):
         for actual, restart in [("10", False), ("0", True)]:
             check_tasks([{"ansible.builtin.assert": {
                 "that": "(" + task["when"] + ") == expected"}}],
-                {"lims_priority_live": {"stdout": actual}, "lims_priority_nice": 10,
+                {"lims_service_priority_live": {"stdout": actual}, "lims_service_priority_nice": 10,
                  "expected": restart})
 
 

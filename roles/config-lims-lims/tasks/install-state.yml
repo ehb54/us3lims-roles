@@ -1,0 +1,42 @@
+---
+# The checkout version alone does not establish whether dbutils completed.
+- name: "Check whether uslims_upgrade.php exists yet (an older or fresh host may not have it)"
+  ansible.builtin.stat:
+    path: "{{ user_home }}/us3/lims/database/utils/uslims_upgrade.php"
+  register: uslims_upgrade_preflight_script
+  when: site_release is defined
+
+## A fresh install that failed partway has uslims_upgrade.php but nothing to check yet: no preflight until a run finishes.
+- name: "Check whether global_config.php exists yet (fresh install vs. an existing host)"
+  ansible.builtin.stat:
+    path: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}/global_config.php"
+  register: lims_preflight_global_config
+  when: site_release is defined
+
+- name: Refuse a new installation over an existing LIMS
+  ansible.builtin.assert:
+    that:
+      - not lims_preflight_global_config.stat.exists
+      - not uslims_upgrade_preflight_script.stat.exists
+    fail_msg: >-
+      LIMS files are already present. Use install-lims-server-playbook.yml
+      for same-release maintenance or recovery of an interrupted install.
+    quiet: true
+  when: lims_site_install | default(false) | bool
+
+- name: "Mark a fresh install as unfinished until a run of this play completes"
+  ansible.builtin.copy:
+    dest: /etc/lims-fresh-install-pending
+    content: ""
+    mode: "0644"
+  when:
+    - site_release is defined
+    - not lims_os_upgrade | default(false) | bool
+    - not uslims_upgrade_preflight_script.stat.exists
+    - not lims_preflight_global_config.stat.exists
+
+- name: "Check whether a fresh install is still unfinished"
+  ansible.builtin.stat:
+    path: /etc/lims-fresh-install-pending
+  register: lims_fresh_install_pending
+  when: site_release is defined

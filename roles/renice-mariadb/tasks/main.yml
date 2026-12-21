@@ -3,4 +3,4 @@
   ansible.builtin.include_role:
     name: lims_service_priority
   vars:
-    lims_priority_unit: mariadb
+    lims_service_priority_unit: mariadb

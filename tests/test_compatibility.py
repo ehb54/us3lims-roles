@@ -98,10 +98,15 @@ class CompatibilityTests(unittest.TestCase):
                              {"name": "config-lims-repo", "tasks_from": "bootstrap"})
         self.assertTrue(all("ansible.builtin.assert" in t or "ansible.builtin.set_fact" in t
                             for t in tasks[:gate]))
-        self.assertLess(gate, position("register", "release_gate_instances"))
-        self.assertLess(position("register", "release_gate_instances"), bootstrap)
+        checkouts = position("ansible.builtin.import_role",
+                             {"name": "release-gate", "tasks_from": "checkouts.yml"})
+        state = position("ansible.builtin.import_role",
+                         {"name": "config-lims-lims", "tasks_from": "install-state.yml"})
+        self.assertLess(gate, checkouts)
+        self.assertLess(checkouts, state)
+        self.assertLess(state, bootstrap)
         self.assertLess(next(i for i, t in enumerate(tasks) if "always" in t), bootstrap)
-        self.assertLess(bootstrap, position("name", "update system"))
+        self.assertLess(bootstrap, position("name", "Update system"))
 
 
 if __name__ == "__main__":

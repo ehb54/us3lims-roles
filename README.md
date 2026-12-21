@@ -94,7 +94,7 @@ controller regression suite with synthetic facts and no target, use
 - The server play still disables SELinux. Passing the compatibility check
   does not establish an enforcing deployment or qualify a release.
 
-### Some required variable definitons: 
+### Required server settings
 
 `us3_db_pass` - database password for newus3 user
 
@@ -130,7 +130,7 @@ Set these in the inventory or host_vars, not in the playbook's `vars:`, which wo
 
 ### Release pinning
 
-`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Each `*_branch` variable follows it; as a play var, one can be changed only with `-e`.
+`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Each `*_branch` variable follows it; override these pins with `-e`.
 
 `site_release_version` - the VERSION file that ref carries, e.g. `4.2.0`. Required when `site_release` is set; each existing checkout's VERSION is compared with it.
 
@@ -191,52 +191,31 @@ A run that stops partway leaves `us3-listen` stopped. Fix what it names and run 
 `in_place` is refused together with `qt_force_rebuild` or `keep_qt`, which move both trees aside and clone new ones instead (the Qt 5 upgrade above). Qt 6 is refused without `in_place`, for a checkout before 4.3.0, and when `us3_branch` is not the branch the checkouts are on (make-uma's update step checks it out). Qt 5 is refused on EL10, which builds Qt 6 only.
 
 
-### Running it: 
-```
-ansible-playbook foobar-lims.yml
+### Run a fresh installation
+
+Review `vars/server.yml` before deployment. These legacy play settings
+override inventory values. Replace the example passwords, addresses and
+site settings using an encrypted extra-vars file. Keep that file outside
+the repository. Put the administrator mapping, release pair and Qt versions
+in the same file. Include the inventory group `lims_servers`.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --ask-vault-pass \
+  -e @/secure/site.yml -e lims_operation=install
 ```
 
-#### Encrypting the playbooks 
+The compatibility tag checks inputs only. A full run provisions the host,
+updates packages and attempts the bundled Demo import. See
+[the Demo package issue](https://github.com/ehb54/ultrascan-tickets/issues/1468)
+before attempting a 4.3.0 installation.
 
-Since using passwords are neccessary, I would recommend either encrypting the password strings or encrypting the entire playbook. The best way to handle this is likely using [ansible vault.](https://docs.ansible.com/ansible/latest/user_guide/vault.html) I will provide the main example below: 
+### Server play structure
 
-To do the encryption: 
-```
-ansible-vault encrypt foobar-lims.yml
-```
-You'll be prompted for a new Vault password. Standard practices apply for this password. 
-
-Once encryption is done the file will look something like this now: 
-```
-$ANSIBLE_VAULT;1.1;AES256
-35393464386239313434646663656134633933336263336165663063326564376539336431393938
-656666323666636432366536656661663...
-```
-
-To run the playbook now you can use `--ask-vault` to be prompted for a password. You can view their docs on this for other options. 
-```
-ansible-playbook foobar-lims.yml --ask-vault
-``` 
-
-Oh no! How will you edit this now? 
-
-You can run: 
-```
-ansible-vault edit foobar-lims.yml
-```
-This will open the file in plain text in your default editor. 
-
-Alternatively, you can encrypt and decrypt it every time with:
-```
-ansible-vault decrypt foobar-lims.yml 
-```
-The last tid bit is you can change the 'Vault Password' by using 
-```
-ansible-vault rekey foobar-lims.yml
-````
-
-An example file was uploaded in the repository with the vault password of `test` :)
-
+The server play orders checks and provisioning. The release gate owns
+compatibility, checkout inspection, OS-upgrade prerequisites and dbutils
+diagnostics. The LIMS role owns the installation marker and completion
+checks. The service role recovers interrupted crontab snapshots and resumes
+the listener. Keep site overrides separate from these task files.
 
 ## Related Projects
 

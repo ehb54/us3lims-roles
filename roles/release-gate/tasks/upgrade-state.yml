@@ -3,13 +3,42 @@
 ## the operator unless each concerns one instance only. What the refusals say was done.
 - name: "Read uslims_upgrade.php --check's result"
   ansible.builtin.set_fact:
-    lims_preflight_fails: "{{ uslims_upgrade_preflight_result.stdout_lines | select('search', 'FAIL ]') | reject('search', 'the gfac account cannot') | map('trim') | list }}"
-    lims_preflight_instance_failures: "{{ uslims_upgrade_preflight_result.stdout | regex_search('instance_failures=(\\d+)', '\\1') | default(['0'], true) | first | int }}"
-    lims_preflight_pending: "{{ uslims_upgrade_preflight_result.stdout | regex_search('SUMMARY failures=\\d+ pending=(\\d+)', '\\1') | default(['0'], true) | first | int }}"
-    lims_preflight_input: "{{ uslims_upgrade_preflight_result.stdout | regex_search('SUMMARY .* input=(\\d+)', '\\1') | default(['0'], true) | first | int }}"
-    lims_preflight_inputs: "{{ uslims_upgrade_preflight_result.stdout_lines | select('search', 'input]') | map('trim') | list }}"
+    lims_preflight_fails: >-
+      {{ uslims_upgrade_preflight_result.stdout_lines
+      | select('search', 'FAIL ]')
+      | reject('search', 'the gfac account cannot')
+      | map('trim')
+      | list }}
+    lims_preflight_instance_failures: >-
+      {{ uslims_upgrade_preflight_result.stdout
+      | regex_search('instance_failures=(\d+)', '\1')
+      | default(['0'], true)
+      | first
+      | int }}
+    lims_preflight_pending: >-
+      {{ uslims_upgrade_preflight_result.stdout
+      | regex_search('SUMMARY failures=\d+ pending=(\d+)', '\1')
+      | default(['0'], true)
+      | first
+      | int }}
+    lims_preflight_input: >-
+      {{ uslims_upgrade_preflight_result.stdout
+      | regex_search('SUMMARY .* input=(\d+)', '\1')
+      | default(['0'], true)
+      | first
+      | int }}
+    lims_preflight_inputs: >-
+      {{ uslims_upgrade_preflight_result.stdout_lines
+      | select('search', 'input]')
+      | map('trim')
+      | list }}
     ## Named without the commands inside the FAIL lines, which the play's output escapes.
-    lims_preflight_grant_fails: "{{ uslims_upgrade_preflight_result.stdout_lines | select('search', 'FAIL ]') | select('search', 'the gfac account cannot') | map('regex_replace', '^.*(the gfac account cannot [^;]*);.*$', '\\1') | list }}"
+    lims_preflight_grant_fails: >-
+      {{ uslims_upgrade_preflight_result.stdout_lines
+      | select('search', 'FAIL ]')
+      | select('search', 'the gfac account cannot')
+      | map('regex_replace', '^.*(the gfac account cannot [^;]*);.*$', '\1')
+      | list }}
   when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
 
 ## Before any refusal below, so its text says whether the services are running again.
@@ -22,7 +51,8 @@
   when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
 
 - name: "Read whether us3-listen is running again"
-  ansible.builtin.command: systemctl is-active us3-listen
+  ansible.builtin.systemd_service:
+    name: us3-listen
   register: lims_preflight_listen_state
   changed_when: false
   failed_when: false
@@ -32,8 +62,9 @@
   ansible.builtin.set_fact:
     lims_preflight_done: >-
       {{ ('The gridctl services were stopped for the check and are started again; nothing else was changed.'
-          if lims_preflight_listen_state.stdout | default('') == 'active'
-          else 'The gridctl services were stopped for the check and could not be started again (see the failed start above); nothing else was changed. Start them with systemctl start us3-listen once the cause is fixed.')
+          if lims_preflight_listen_state.status.ActiveState | default('') == 'active'
+          else 'The gridctl services were stopped for the check and could not be started again (see the failed start above); '
+               ~ 'nothing else was changed. Start them with systemctl start us3-listen once the cause is fixed.')
          if lims_idle_stopped_listen | default(false) | bool
          else 'Nothing was changed; the gridctl services were not running and are left stopped.' }}
   when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
@@ -53,17 +84,38 @@
 ## Retired-controller names below only catch leftover entries; they are not active services.
 ## Keep any such entries disabled when restoring the live LIMS cron jobs: --cron-on does.
 - name: "Compose how to clear what uslims_upgrade.php --check reports"
+  vars:
+    release_gate_cron_modes: "{{ lims_upgrade_cron_modes.rc | default(1) == 0 }}"
+    release_gate_cron_jobs:
+      - gridctl(_pro|_dev)?[.]php
+      - cluster_status[.]php
+      - update_notice[.]php
+      - listen[.]php
+      - jobmonitor[.]php
+      - dispatch_heartbeat_check[.]php
+      - uslims_daily_backup[.]php
+      - uslims_daily_rsync[.]php
+      - save-jobstats[.]sh
+    release_gate_disable_cron: >-
+      sed -i -E '/^[^#].*({{ release_gate_cron_jobs | join('|') }})/s/^/#lims-upgrade#/' /etc/crontab
+    release_gate_enable_cron: >-
+      sed -i -E '/gridctl(_pro|_dev)?[.]php/!s/^#lims-upgrade#//' /etc/crontab
+    release_gate_grant: >-
+      GRANT CREATE, ALTER, INDEX ON {{ gbl_db_name }}.* TO {{ gbl_db_user }}@localhost
   ansible.builtin.set_fact:
     lims_preflight_steps:
-      - "Run the following as root on this host, in order, one line at a time.{{ ' Add to the --apply line the option each setting names.' if lims_preflight_inputs else '' }}{{ '' if lims_upgrade_cron_modes.rc | default(1) == 0 else ' Comment out any other LIMS line a refusal names in another crontab, and restore it afterwards.' }}"
-      - "systemctl stop us3-listen"
+      - >-
+        Run the following as root on this host, in order, one line at a time.{{
+        ' Add to the --apply line the option each setting names.' if lims_preflight_inputs else '' }}{{
+        '' if release_gate_cron_modes else ' Comment out any other LIMS line a refusal names in another crontab, and restore it afterwards.' }}
+      - systemctl stop us3-listen
       - "cd {{ user_home }}/us3/lims/database/utils"
-      - "{{ 'php uslims_upgrade.php --cron-off --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/^[^#].*(gridctl(_pro|_dev)?[.]php|cluster_status[.]php|update_notice[.]php|listen[.]php|jobmonitor[.]php|dispatch_heartbeat_check[.]php|uslims_daily_backup[.]php|uslims_daily_rsync[.]php|save-jobstats[.]sh)/s/^/#lims-upgrade#/' /etc/crontab\" }}"
-      - "{{ 'mysql -u root -p -e ' ~ (\"GRANT CREATE, ALTER, INDEX ON \" ~ gbl_db_name ~ \".* TO \" ~ gbl_db_user ~ \"@localhost\") | quote if lims_preflight_grant_fails else '' }}"
+      - "{{ 'php uslims_upgrade.php --cron-off --apply' if release_gate_cron_modes else release_gate_disable_cron }}"
+      - "{{ 'mysql -u root -p -e ' ~ (release_gate_grant | quote) if lims_preflight_grant_fails else '' }}"
       - "php uslims_upgrade.php --apply --www {{ www_base | default('/srv/www/htdocs') }}{{ lims_allow_logins_arg | default('') }}"
-      - "{{ 'php uslims_upgrade.php --cron-on --apply' if lims_upgrade_cron_modes.rc | default(1) == 0 else \"sed -i -E '/gridctl(_pro|_dev)?[.]php/!s/^#lims-upgrade#//' /etc/crontab\" }}"
-      - "systemctl start us3-listen"
-      - "Then rerun this play."
+      - "{{ 'php uslims_upgrade.php --cron-on --apply' if release_gate_cron_modes else release_gate_enable_cron }}"
+      - systemctl start us3-listen
+      - Then rerun this play.
   when: not lims_host_busy | default(false) | bool and uslims_upgrade_preflight_result.rc is defined
 
 - name: "Show how to clear what uslims_upgrade.php --check reports, if it refuses below"
@@ -95,7 +147,8 @@
       uslims_upgrade.php --check reports failures that need the operator:
       {{ (lims_preflight_fails + lims_preflight_grant_fails) | join('; ') }}.
       {{ ('Settings it cannot choose itself: ' ~ (lims_preflight_inputs | join('; ')) ~ '.') if lims_preflight_inputs else '' }}
-      {{ lims_preflight_done }} Fix what the failures name{{ ', following the steps the previous task printed' if lims_preflight_grant_fails or lims_preflight_inputs else '' }}, then rerun this play.
+      {{ lims_preflight_done }} Fix what the failures name{{
+      ', following the steps the previous task printed' if lims_preflight_grant_fails or lims_preflight_inputs else '' }}, then rerun this play.
   when:
     - not lims_host_busy | default(false) | bool
     - uslims_upgrade_preflight_result.rc == 1

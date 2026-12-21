@@ -1,5 +1,6 @@
 ---
-- ansible.builtin.set_fact:
+- name: Set the default home directory
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 

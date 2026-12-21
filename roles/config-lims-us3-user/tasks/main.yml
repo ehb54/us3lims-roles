@@ -1,10 +1,11 @@
 ---
 # 1009 was picked just to follow the uid on demeler3
-- ansible.builtin.set_fact:
+- name: Set the default home directory
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
-- name: install dependencies RedHat
+- name: Install dependencies RedHat
   ansible.builtin.dnf:
     name:
       - git
@@ -13,7 +14,7 @@
     update_cache: true
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
-- name: install dependencies Debian
+- name: Install dependencies Debian
   ansible.builtin.apt:
     name:
       - git
@@ -35,44 +36,48 @@
     shell: /bin/bash
     state: present
 
-- ansible.builtin.set_fact:
+- name: Default the SQL ref to the site release
+  ansible.builtin.set_fact:
     sql_branch: "{{ site_release }}"
   when: sql_branch is undefined and site_release is defined
 
-- ansible.builtin.set_fact:
+- name: Default the dbutils ref to the site release
+  ansible.builtin.set_fact:
     utils_branch: "{{ site_release }}"
   when: utils_branch is undefined and site_release is defined
 
-- name: make {{ user_home }}/us3/lims/database/sql safe
+- name: Make {{ user_home }}/us3/lims/database/sql safe
   ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/sql"
 
-- ansible.builtin.include_role:
+- name: Check the SQL checkout before pulling
+  ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/database/sql"
     release_gate_label: "us3_sql"
     release_gate_branch: "{{ sql_branch }}"
 
-- name: git clone us3_mysql repository
+- name: Git clone us3_mysql repository
   ansible.builtin.git:
     repo: https://github.com/ehb54/us3_sql.git
     version: "{{ sql_branch }}"
     dest: "{{ user_home }}/us3/lims/database/sql"
     update: "{{ not (lims_os_upgrade | default(false) | bool) }}" # ultrascan-tickets#1314: an OS-upgrade converge leaves the checkout as it is
 
-- name: make {{ user_home }}/us3/lims/database/utils safe
+- name: Make {{ user_home }}/us3/lims/database/utils safe
   ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/database/utils"
 
-- ansible.builtin.include_role:
+- name: Check the dbutils checkout before pulling
+  ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/database/utils"
     release_gate_label: "us3lims_dbutils"
     release_gate_branch: "{{ utils_branch }}"
 
-- name: git clone us3lims_dbutils repository
+- name: Git clone us3lims_dbutils repository
   ansible.builtin.git:
     repo: https://github.com/ehb54/us3lims_dbutils.git
     version: "{{ utils_branch }}"
@@ -87,22 +92,24 @@
     owner: us3
     group: us3
 
-- ansible.builtin.set_fact:
+- name: Choose the gridctl ref
+  ansible.builtin.set_fact:
     gridctl_branch: "{{ site_release | default(branch) }}"
   when: gridctl_branch is undefined
 
-- name: make {{ user_home }}/us3/lims/database/utils safe
+- name: Make {{ user_home }}/us3/lims/database/utils safe
   ansible.builtin.shell:
     cmd: "git config --global --add safe.directory {{ user_home }}/us3/lims/bin"
 
-- ansible.builtin.include_role:
+- name: Check the gridctl checkout before pulling
+  ansible.builtin.include_role:
     name: release-gate
   vars:
     release_gate_dest: "{{ user_home }}/us3/lims/bin"
     release_gate_label: "us3lims_gridctl"
     release_gate_branch: "{{ gridctl_branch }}"
 
-- name: git clone gridctl repository to bin
+- name: Git clone gridctl repository to bin
   ansible.builtin.git:
     repo: https://github.com/ehb54/us3lims_gridctl.git
     version: "{{ gridctl_branch }}"

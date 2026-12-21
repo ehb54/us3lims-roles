@@ -1,0 +1,51 @@
+---
+## Every 4.3.0-specific task, role and template line is skipped for an older release, so a
+## run on a 4.2.0 host changes nothing and a 4.2.0 install gets 4.2.0's configuration.
+- name: "Note whether this site runs a release before 4.3.0"
+  ansible.builtin.set_fact:
+    lims_pre_430: "{{ site_release_version is defined and (site_release_version | string) is version('4.3.0', '<') }}"
+
+## The existing checkouts against site_release/site_release_version, read-only, before the
+## preflight below idles the host or replaces its us3-listen unit: a mismatched release must
+## stop before anything changes. The roles repeat the check in front of each pull.
+- name: "Release gate - check the existing checkouts before anything changes"
+  ansible.builtin.include_role:
+    name: release-gate
+  vars:
+    release_gate_dest: "{{ item.dest }}"
+    release_gate_label: "{{ item.label }}"
+    release_gate_version_only: "{{ item.version_only | default(false) }}"
+    ## Every checkout the play later pulls: the web ones' paths come from role defaults, not loaded yet here.
+  loop:
+    - { dest: "{{ user_home }}/us3/lims/database/sql", label: us3_sql }
+    - { dest: "{{ user_home }}/us3/lims/database/utils", label: us3lims_dbutils }
+    - { dest: "{{ user_home }}/us3/lims/bin", label: us3lims_gridctl }
+    - { dest: "{{ www_common | default((www_base | default('/srv/www/htdocs')) ~ '/common') }}", label: us3lims_common }
+    - { dest: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}", label: us3lims_webinfo }
+    - dest: "{{ www_newlims | default((www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3')) ~ '/uslims3_newlims') }}"
+      label: us3lims_newinst
+  when: site_release is defined and not NO_LIMS | default(false) | bool
+
+## Instance checkouts (the Demo and every other uslims3_* docroot) are cloned on dbinst's
+## default branch, which no role moves; as uslims_upgrade.php step 0, the same release or newer passes.
+- name: "Release gate - find the instance checkouts"
+  ansible.builtin.find:
+    paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
+    patterns: "uslims3_*"
+    excludes: "uslims3_newlims"
+    file_type: directory
+  register: release_gate_instances
+  when: site_release is defined and not NO_LIMS | default(false) | bool
+
+- name: "Release gate - check every instance checkout before anything changes"
+  ansible.builtin.include_role:
+    name: release-gate
+  vars:
+    release_gate_dest: "{{ item.path }}"
+    release_gate_label: "us3lims_dbinst ({{ item.path | basename }})"
+    release_gate_version_only: true
+    release_gate_at_least: true
+  loop: "{{ release_gate_instances.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: site_release is defined and not NO_LIMS | default(false) | bool
