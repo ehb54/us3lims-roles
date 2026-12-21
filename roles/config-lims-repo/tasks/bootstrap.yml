@@ -1,0 +1,69 @@
+---
+# The server play needs these sources before its system update. The regular
+# role entry still handles the EPEL dependency for the later package roles.
+- name: Select the development repository for this distribution
+  ansible.builtin.set_fact:
+    powertools: >-
+      {{ 'codeready-builder-for-rhel-' ~ ansible_facts['distribution_major_version'] ~ '-' ~ ansible_facts['architecture'] ~ '-rpms'
+         if ansible_facts['distribution'] == 'RedHat' else
+         'ol' ~ ansible_facts['distribution_major_version'] ~ '_codeready_builder'
+         if ansible_facts['distribution'] == 'OracleLinux' else
+         'powertools' if ansible_facts['distribution_major_version'] == '8' else 'crb' }}
+
+- name: Install EPEL on CentOS
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+  when: ansible_facts['distribution'] == 'CentOS'
+
+- name: Check enabled repositories before enabling CodeReady Builder
+  ansible.builtin.command: dnf -q repolist --enabled
+  register: lims_enabled_repos
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['distribution'] in ['RedHat', 'OracleLinux']
+
+- name: Enable CodeReady Builder on RHEL
+  ansible.builtin.command:
+    argv: [subscription-manager, repos, --enable, "{{ powertools }}"]
+  changed_when: true
+  when:
+    - ansible_facts['distribution'] == 'RedHat'
+    - powertools not in lims_enabled_repos.stdout.split()
+
+- name: Enable CodeReady Builder on Oracle Linux
+  ansible.builtin.command:
+    argv: [dnf, config-manager, --set-enabled, "{{ powertools }}"]
+  changed_when: true
+  when:
+    - ansible_facts['distribution'] == 'OracleLinux'
+    - powertools not in lims_enabled_repos.stdout.split()
+
+# Fedora EPEL can target a newer RHEL minor than the Oracle base. Use the
+# matching Oracle mirror on OL10 so the system update can resolve packages.
+- name: Select the Oracle EPEL mirror on Oracle Linux 10 and later
+  ansible.builtin.set_fact:
+    lims_oracle_epel: >-
+      {{ ansible_facts['distribution'] == 'OracleLinux' and
+         ansible_facts['distribution_major_version'] | int >= 10 }}
+
+- name: Install Fedora EPEL on supported distributions
+  when:
+    - ansible_facts['distribution'] in ['RedHat', 'Rocky', 'AlmaLinux', 'OracleLinux']
+    - not lims_oracle_epel
+  block:
+    - name: Import the EPEL signing key before installing the release RPM
+      ansible.builtin.rpm_key:
+        key: https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}
+        state: present
+
+    - name: Install the EPEL release RPM
+      ansible.builtin.dnf:
+        name: https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ ansible_facts['distribution_major_version'] }}.noarch.rpm
+        state: present
+
+- name: Install the Oracle EPEL mirror
+  ansible.builtin.dnf:
+    name: "oracle-epel-release-el{{ ansible_facts['distribution_major_version'] }}"
+    state: present
+  when: lims_oracle_epel

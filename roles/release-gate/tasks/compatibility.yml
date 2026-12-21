@@ -1,0 +1,75 @@
+---
+# Check the requested build before touching the host. The per-checkout gate
+# still compares the full VERSION (including a development suffix) and Git ref.
+- name: Require a release ref and a complete LIMS version
+  ansible.builtin.assert:
+    that:
+      - site_release is string and site_release | trim | length > 0
+      - site_release_version is string
+      - site_release_version is match('^[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$')
+    fail_msg: >-
+      Set site_release to the Git ref and site_release_version to its VERSION
+      (for example release-2026-Q3 and 4.2.0, or main and 4.3.0-dev).
+    quiet: true
+
+- name: Check that the Qt source directory and archive versions agree
+  ansible.builtin.assert:
+    that:
+      - qt_version is string and qt_version is match('^[56][.][0-9]+[.][0-9]+$')
+      - qt_major_version | string == qt_version.rsplit('.', 1)[0]
+    fail_msg: >-
+      qt_major_version ({{ qt_major_version | default('missing') }}) must be the
+      major.minor of qt_version ({{ qt_version | default('missing') }}).
+      Use quoted versions such as "6.12" and "6.12.0".
+    quiet: true
+
+- name: Check the Enterprise Linux, LIMS and Qt combination
+  when: ansible_facts['os_family'] == 'RedHat'
+  vars:
+    # Keep the historical site-release-defaults combination on EL8.
+    release_gate_supported_qt:
+      '8':
+        '4.1.0': ['5']
+        '4.2.0': ['5']
+        '4.3.0': ['5', '6']
+      '10':
+        '4.3.0': ['6']
+    release_gate_el: "{{ ansible_facts['distribution_major_version'] | string }}"
+    release_gate_version: "{{ site_release_version.split('-')[0] }}"
+    release_gate_choices: "{{ release_gate_supported_qt.get(release_gate_el, {}).get(release_gate_version, []) }}"
+  ansible.builtin.assert:
+    that:
+      - qt_version.split('.')[0] in release_gate_choices
+    fail_msg: >-
+      Unsupported combination: EL{{ release_gate_el }}, LIMS {{ site_release_version }},
+      Qt {{ qt_version }}.
+      {% if release_gate_choices %}
+      Select Qt {{ release_gate_choices | join(' or ') }} for this release.
+      {% elif release_gate_el == '10' %}
+      EL10 requires LIMS 4.3.0 and Qt 6. Upgrade an existing LIMS on the old OS first.
+      {% else %}
+      Check the supported releases in roles/release-gate/tasks/compatibility.yml.
+      {% endif %}
+    quiet: true
+
+# Include pins such as us3_branch and dbinst_branch even on a fresh host
+# where the checkout gate has no existing Git tree to inspect.
+- name: Require all component refs to match the requested release
+  ansible.builtin.assert:
+    that:
+      - item.value == site_release
+    fail_msg: >-
+      {{ item.key }} is '{{ item.value }}', not this site's declared release
+      '{{ site_release }}'. Each component must track site_release.
+    quiet: true
+  loop: "{{ release_gate_pins | dict2items }}"
+  vars:
+    release_gate_pins:
+      us3_branch: "{{ us3_branch }}"
+      sql_branch: "{{ sql_branch }}"
+      dbinst_branch: "{{ dbinst_branch }}"
+      gridctl_branch: "{{ gridctl_branch }}"
+      common_branch: "{{ common_branch }}"
+      newinst_branch: "{{ newinst_branch }}"
+      webinfo_branch: "{{ webinfo_branch }}"
+      utils_branch: "{{ utils_branch }}"

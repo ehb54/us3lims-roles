@@ -1,5 +1,6 @@
 ---
-- hosts: example-host
+- name: Install or maintain a LIMS server
+  hosts: "{{ 'lims_servers' if lims_site_install | default(false) | bool else 'example-host' }}"
   remote_user: usadmin
 
   pre_tasks:
@@ -41,6 +42,12 @@
           - ansible_python_interpreter is not defined or ansible_python_interpreter is match('auto')
         tags: [always]
 
+      - name: Validate release and toolkit before provisioning
+        ansible.builtin.import_role:
+          name: release-gate
+          tasks_from: compatibility
+        tags: [always, compatibility]
+
       - name: set www_user for Debian
         set_fact:
           www_user: "www-data"
@@ -51,66 +58,13 @@
           www_user: "apache"
         when: ansible_os_family == "RedHat"
 
-      - name: install EPEL repo for CentOS
-        yum: name=epel-release state=present
-        when: ansible_facts['distribution'] == "CentOS"
-
-      - name: enable codeready for RedHat
-        command:
-           cmd: subscription-manager repos --enable "codeready-builder-for-rhel-{{ ansible_facts['distribution_major_version'] }}-{{ ansible_facts['architecture'] }}-rpms"
-        when: ansible_facts['distribution'] == "RedHat"
-
-      - name: enable codeready for Oracle
-        command:
-           cmd: dnf config-manager --set-enabled ol{{ ansible_facts['distribution_major_version'] }}_codeready_builder
-        when: ansible_facts['distribution'] == "OracleLinux"
-
-      ## Fedora's EPEL 10 is built against the newest RHEL 10 minor, ahead of the Oracle Linux 10
-      ## base (OL 10.2: EPEL's python3-pyOpenSSL needs a newer python3-cryptography, so
-      ## "update system" cannot depsolve). Oracle Linux 10+ uses Oracle's EPEL mirror instead,
-      ## which matches its minor release.
-      - name: note whether this host takes Oracle's EPEL mirror
-        set_fact:
-          lims_oracle_epel: "{{ ansible_facts['distribution'] == 'OracleLinux' and (ansible_facts['distribution_major_version'] | int) >= 10 }}"
-
-      ## Rocky and Alma report os_family RedHat, so these test the distribution.
-      ## The dnf module checks the release rpm's signature; on a fresh EL10 the EPEL key is not there yet.
-      - name: import the EPEL signing key for RedHat
-        ansible.builtin.rpm_key:
-           key: https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}
-           state: present
-        when: ansible_facts['distribution'] in ['RedHat', 'Rocky', 'AlmaLinux', 'OracleLinux'] and not lims_oracle_epel
-
-      - name: install EPEL repo for RedHat
-        yum:
-           name: https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ ansible_facts['distribution_major_version'] }}.noarch.rpm
-           state: present
-        when: ansible_facts['distribution'] in ['RedHat', 'Rocky', 'AlmaLinux', 'OracleLinux'] and not lims_oracle_epel
-
-      - name: install Oracle's EPEL mirror for Oracle Linux 10+
-        dnf:
-           name: "oracle-epel-release-el{{ ansible_facts['distribution_major_version'] }}"
-           state: present
-        when: lims_oracle_epel
-
-      ## The CodeReady Builder / PowerTools repo id differs by distribution, not only by
-      ## major version: Oracle Linux names it ol<N>_codeready_builder (no 'crb' id on OL).
-      - name: set powertools / crb
-        set_fact:
-          powertools: >-
-            {{ 'codeready-builder-for-rhel-' ~ ansible_facts['distribution_major_version'] ~ '-' ~ ansible_facts['architecture'] ~ '-rpms'
-               if ansible_facts['distribution'] == 'RedHat' else
-               'ol' ~ ansible_facts['distribution_major_version'] ~ '_codeready_builder'
-               if ansible_facts['distribution'] == 'OracleLinux' else
-               'powertools' if ansible_facts['distribution_major_version'] == '8' else 'crb' }}
-
       - name: set user_home
         set_fact:
           user_home: "/home"
         when: user_home is undefined
 
       ## A snapshot still here means a run died while the host was idled, with the
-      ## LIMS cron lines commented out; restore it before any gate, so a refused run never leaves it in place.
+      ## LIMS cron lines commented out; restore it before checking the deployed trees or idling services again.
       - name: "Check for a crontab snapshot left by a run that died while the host was idled"
         ansible.builtin.stat:
           path: "{{ item }}"
@@ -119,6 +73,14 @@
           - /etc/crontab.pre-upgrade-idle
           - /etc/crontab.pre-upgrade-idle-demo
         register: lims_leftover_crontab
+
+      - name: Require maintenance recovery before a new installation
+        ansible.builtin.assert:
+          that:
+              - lims_leftover_crontab.results | selectattr('stat.exists') | list | length == 0
+          fail_msg: A previous run left a crontab snapshot. Recover that installation first.
+          quiet: true
+        when: lims_site_install | default(false) | bool
 
       - name: "Restore /etc/crontab from the leftover snapshot"
         ansible.builtin.copy:
@@ -138,44 +100,11 @@
         loop_control:
           label: "{{ item.item }}"
 
-      ## release-gate's per-checkout comparison first runs in
-      ## config-lims-us3-user, the 5th role below, so the *_branch vars are
-      ## checked against site_release here, in pre_tasks, before any role
-      ## runs. This needs no filesystem access and covers all eight branch
-      ## vars, including dbinst_branch and us3_branch, which release-gate is
-      ## not included in front of. A real checkout already on disk disagreeing
-      ## with site_release is still release-gate's own job, per repo, since that
-      ## needs the filesystem; this only catches a misconfigured *_branch
-      ## var itself, as early as the play can.
-      - name: "release-gate: refuse to continue without site_release_version"
-        ansible.builtin.fail:
-          msg: >-
-            site_release is '{{ site_release }}' but site_release_version is not set. Set it to
-            the VERSION that ref carries (e.g. 4.2.0); each checkout's VERSION file is checked
-            against it.
-        when: site_release is defined and site_release_version | default('') | string | length == 0
-
       ## Every 4.3.0-specific task, role and template line is skipped for an older release, so a
       ## run on a 4.2.0 host changes nothing and a 4.2.0 install gets 4.2.0's configuration.
       - name: "Note whether this site runs a release before 4.3.0"
         ansible.builtin.set_fact:
           lims_pre_430: "{{ site_release_version is defined and (site_release_version | string) is version('4.3.0', '<') }}"
-
-      - name: "release-gate: refuse to continue if any branch variable disagrees with site_release"
-        ansible.builtin.fail:
-          msg: >-
-            {{ item.key }} is '{{ item.value }}', not this site's declared
-            release '{{ site_release }}'. Refusing to continue -- either
-            this repo's own branch variable needs to track site_release, or
-            site_release needs updating to match what this run actually
-            intends to pull.
-        loop: "{{ {
-            'us3_branch': us3_branch, 'sql_branch': sql_branch, 'dbinst_branch': dbinst_branch,
-            'gridctl_branch': gridctl_branch, 'common_branch': common_branch, 'newinst_branch': newinst_branch,
-            'webinfo_branch': webinfo_branch, 'utils_branch': utils_branch
-          } | dict2items }}"
-        when: site_release is defined and item.value != site_release
-
 
       ## The existing checkouts against site_release/site_release_version, read-only, before the
       ## preflight below idles the host or replaces its us3-listen unit: a mismatched release must
@@ -250,6 +179,17 @@
         register: lims_preflight_global_config
         when: site_release is defined
 
+      - name: Refuse a new installation over an existing LIMS
+        ansible.builtin.assert:
+          that:
+              - not lims_preflight_global_config.stat.exists
+              - not uslims_upgrade_preflight_script.stat.exists
+          fail_msg: >-
+            LIMS files are already present. Use install-lims-server-playbook.yml
+            for same-release maintenance or recovery of an interrupted install.
+          quiet: true
+        when: lims_site_install | default(false) | bool
+
       - name: "Mark a fresh install as unfinished until a run of this play completes"
         ansible.builtin.copy:
           dest: /etc/lims-fresh-install-pending
@@ -257,6 +197,7 @@
           mode: "0644"
         when:
           - site_release is defined
+          - not lims_os_upgrade | default(false) | bool
           - not uslims_upgrade_preflight_script.stat.exists
           - not lims_preflight_global_config.stat.exists
 
@@ -293,20 +234,6 @@
         when:
           - lims_os_upgrade | default(false) | bool
           - lims_os_upgrade_paths.results | rejectattr('stat.exists') | list | length > 0
-
-      ## A release before 4.3.0 is not supported on EL10, and an OS-upgrade converge cannot bring
-      ## one forward (it changes no checkout, and uslims_upgrade.php, which 4.2.0 and older don't
-      ## have, is not run). Such a host is upgraded to 4.3.0 on its old OS first.
-      - name: "OS-upgrade converge: refuse a release before 4.3.0 on EL10"
-        ansible.builtin.fail:
-          msg: >-
-            This site runs {{ site_release_version }}, and a LIMS release before 4.3.0 is not supported on
-            {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_major_version'] }}.
-            Nothing was changed. Upgrade the LIMS to 4.3.0 or newer on the old OS first.
-        when:
-          - lims_os_upgrade | default(false) | bool
-          - lims_pre_430 | default(false) | bool
-          - ansible_facts['distribution_major_version'] | int >= 10
 
       - name: "OS-upgrade converge: say what this run leaves alone"
         ansible.builtin.debug:
@@ -595,7 +522,11 @@
           - site_release is defined and uslims_upgrade_preflight_script.stat.exists and not lims_fresh_install_pending.stat.exists
           - not lims_os_upgrade | default(false) | bool
 
-      ## After every gate and the busy check, so a refused run has changed neither.
+      - name: Configure package sources after release and upgrade preflight
+        ansible.builtin.import_role:
+          name: config-lims-repo
+          tasks_from: bootstrap
+
       - name: disable selinux
         selinux:
            state: disabled

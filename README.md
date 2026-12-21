@@ -2,7 +2,7 @@
 
 This repository is a collection of ansible roles that are used to deploy and keep a us3 lims server up to date. 
 
-Builds are currently all on Centos8
+See the server compatibility table below for release and Qt choices.
 
 ## Current State 
 In production
@@ -28,7 +28,47 @@ ansible-galaxy install -r requirements.yml
 
 ## Using it
 
-Modifying the install-lims-server-playbook.yml is a good starting ground. 
+Use `site.yml` for a fresh server in the `lims_servers` inventory group. Set
+`lims_operation=install`, `site_release` (Git ref) and `site_release_version`
+(the exact VERSION text) explicitly. The play imports the existing server
+installer. It refuses OS-upgrade mode, a leftover crontab snapshot, an
+existing global configuration or an existing dbutils upgrade script.
+
+For existing inventories, `install-lims-server-playbook.yml` still targets
+`example-host`. Use that command for same-release maintenance and resuming
+a partial installation. Neither command initiates a release transition.
+Keep the inventory and encrypted site variables outside this repository.
+
+### Server compatibility
+
+| Enterprise Linux | LIMS version | Qt |
+|---|---|---|
+| 8 | 4.1.0 (legacy default), 4.2.0 | 5 |
+| 8 | 4.3.0 | 5 or 6 |
+| 10 | 4.3.0 | 6 |
+
+This table describes the server installer's compatibility check, not release
+approval. The 4.3.0 candidate is still in development. The check uses the
+numeric part of versions such as `4.3.0-dev`. Checkout checks still require
+the applicable VERSION and ref rules below. Other EL combinations are refused.
+Set both Qt play variables via extra vars, e.g.
+`-e qt_major_version=6.12 -e qt_version=6.12.0` for that Qt release.
+The default pair is 5.15 and 5.15.19. On EL10 this pair is rejected before
+any package setup, including when Qt 5 is already installed.
+
+Check just the requested inputs against the target facts for a 4.2.0 host
+using the same inventory and variable files as the intended installation.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --check --tags compatibility \
+  -e lims_operation=install -e site_release=release-2026-Q3 -e site_release_version=4.2.0
+```
+
+This checks the hostname, requested versions and component pins. It does
+not inspect the existing checkout or certify readiness. Run the full play
+only on the intended fresh host with the required site inputs. To run the
+controller regression suite with synthetic facts and no target, use
+`python3 tests/test_compatibility.py -v` in the controller environment.
 
 ### Some required variable definitons: 
 
