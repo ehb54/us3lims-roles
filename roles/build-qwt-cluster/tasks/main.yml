@@ -5,7 +5,9 @@
   register: qwt_installed_details
 
 - name: Install, configure and compile qwt
-  when: not qwt_installed_details.stat.exists
+  vars:
+    build_qwt_cluster_required: "{{ not qwt_installed_details.stat.exists }}"
+  when: build_qwt_cluster_required | bool
   block:
     - name: Check for the Qwt archive
       ansible.builtin.stat:
@@ -43,11 +45,13 @@
       when: not qwt_src_extracted_details.stat.exists
 
     - name: Configure qwt
-      ansible.builtin.shell:
+      changed_when: build_qwt_cluster_required | bool
+      ansible.builtin.command:
         chdir: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
         cmd: "{{ target_dir }}/qt-{{ qt_version }}/bin/qmake qwt.pro"
 
     - name: Compile qwt for Debian
+      changed_when: build_qwt_cluster_required | bool
       ansible.builtin.shell:
         chdir: "{{ target_dir }}/qt-{{ qt_version }}-qwt-{{ qwt_version }}"
         cmd: gcc -v 2> build.gccversion && make -j {{ cores_for_parallel_compile }} > build.stdout 2> build.stderr

@@ -5,7 +5,9 @@
   register: qt_installed_details
 
 - name: Install, configure and compile qt
-  when: not qt_installed_details.stat.exists or qt_force_rebuild is defined
+  vars:
+    build_qt_cluster_required: "{{ not qt_installed_details.stat.exists or qt_force_rebuild is defined }}"
+  when: build_qt_cluster_required | bool
   block:
     - name: Check for the Qt source archive
       ansible.builtin.stat:
@@ -62,12 +64,14 @@
         mode: "0755"
 
     - name: Configure qt {{ qt_version }}
+      changed_when: build_qt_cluster_required | bool
       ansible.builtin.shell:
         chdir: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}/shadow-build"
         cmd: ../configure -prefix {{ target_dir }}/qt-{{ qt_version }} -release -opensource -confirm-license -platform {{ platform }} -nomake tests -nomake
           examples -D QT_SHAREDMEMORY -D QT_SYSTEMSEMAPHORE -no-icu {{ extra_configs }} > ../last_configure.stdout 2> ../last_configure.stderr
 
     - name: Build qt-{{ qt_version }}
+      changed_when: build_qt_cluster_required | bool
       ansible.builtin.shell:
         chdir: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}/shadow-build"
         cmd: >-
@@ -76,6 +80,7 @@
           2> {{ target_dir }}/qt-everywhere-src-{{ qt_version }}/build.stderr
 
     - name: Install qt-{{ qt_version }}
+      changed_when: build_qt_cluster_required | bool
       ansible.builtin.shell:
         chdir: "{{ target_dir }}/qt-everywhere-src-{{ qt_version }}/shadow-build"
         cmd: >-

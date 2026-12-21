@@ -9,20 +9,24 @@
   become: true
 
   pre_tasks:
+    # --create deletes and repopulates the two global usage tables.
     - name: Build usage stats
-      ansible.builtin.shell:
+      register: usage_refresh
+      changed_when: usage_refresh.rc == 0
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --create
       become: true
       become_user: us3
 
     - name: Summary-info
-      ansible.builtin.shell:
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --summary-info{{ usage_opt }}
       become: true
       become_user: us3
       register: summaryinfo
+      changed_when: false
 
     - name: Show usage summary
       ansible.builtin.debug:
@@ -30,23 +34,32 @@
     - name: Show usage diagnostics
       ansible.builtin.debug:
         msg: "{{ summaryinfo.stderr }}"
-    - name: Csv summary report
-      ansible.builtin.shell:
+    - name: Read the usage CSV
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
-        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }} 2>&1 > {{ usage_csv }}
+        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }}
       become: true
       become_user: us3
+      changed_when: false
+      register: usage_report
 
-    - name: Fetch csv summary report into {{ usage_dir }}
-      ansible.builtin.fetch:
-        src: /home/us3/lims/database/utils/{{ usage_csv }}
-        dest: "{{ usage_dir }}/"
-        flat: true
+    - name: Ensure the local usage directory exists
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ usage_dir }}"
+        state: directory
+        mode: "0750"
 
-  ## vars: on a play takes a mapping, not a sequence -- every entry here
-  ## was written as "- key: value", a list of one-key mappings, which
-  ## made ansible-playbook --syntax-check refuse this whole file. Written
-  ## as a plain mapping instead; same keys, same values.
+    - name: Save the successful CSV report on the controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.copy:
+        content: "{{ usage_report.stdout }}\n"
+        dest: "{{ usage_dir }}/{{ usage_csv }}"
+        mode: "0640"
+      when: not ansible_check_mode
+
   vars:
     start_year: 2020
     end_year: 2022

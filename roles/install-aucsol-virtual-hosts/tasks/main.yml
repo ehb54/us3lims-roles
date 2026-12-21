@@ -45,8 +45,13 @@
 # certbot loop
 
 - name: Run certbot
-  ansible.builtin.shell:
-    cmd: certbot --quiet --expand --apache -d {{ item }}.{{ domain_base }} -d www.{{ item }}.{{ domain_base }}
+  ansible.builtin.command:
+    cmd: certbot --non-interactive --keep-until-expiring --expand --apache -d {{ item }}.{{ domain_base }} -d www.{{ item }}.{{ domain_base }}
+  environment:
+    LC_ALL: C
+  register: certbot_run
+  changed_when: >-
+    (certbot_run.stdout ~ certbot_run.stderr) is search('(?i)successfully (received|deployed|renewed)|congratulations|certificate and chain have been saved')
   loop:
     - somo
     - ultrascan

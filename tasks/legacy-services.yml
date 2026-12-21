@@ -1,0 +1,35 @@
+---
+- name: Report the reverse tunnel binary and active startup lines
+  ansible.builtin.shell: |
+    echo "rtunnel:"
+    if [ -e /sbin/rtunnel ]; then ls -l /sbin/rtunnel || exit 1; fi
+    echo "rc.local:"
+    if [ -f /etc/rc.local ]; then
+      awk '/rtunnel/ && !/^[[:space:]]*#/' /etc/rc.local
+    fi
+  register: rtunnelinfo
+  changed_when: false
+
+- name: Show reverse tunnel status
+  ansible.builtin.debug:
+    var: rtunnelinfo.stdout_lines
+
+- name: Check that RasMol is executable and its libraries resolve
+  ansible.builtin.shell: |
+    binary={{ (ultrascan_path ~ '/bin64/rasmol') | quote }}
+    if [ -x "$binary" ] && libs=$(ldd "$binary" 2>&1); then
+      case "$libs" in
+        *"not found"*) echo failed ;;
+        *) echo ok ;;
+      esac
+    else
+      echo failed
+    fi
+  environment:
+    LD_LIBRARY_PATH: "{{ ultrascan_path }}/lib"
+  register: rasmolinfo
+  changed_when: false
+
+- name: Show RasMol status
+  ansible.builtin.debug:
+    var: rasmolinfo.stdout_lines

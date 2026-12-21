@@ -71,20 +71,10 @@
         path: "{{ dbutils_tmp_dir.path }}"
         state: absent
 
-    - name: "Check rtunnel"
-      ansible.builtin.shell: 'RTBIN=`ls -l /sbin/rtunnel`; RTRCL=`grep rtunnel /etc/rc.local | egrep -v "^\s*#"`; printf "rtunnel:\n%s\nrc.local:\n%s\n" "$RTBIN"
-        "$RTRCL"'
-      register: rtunnelinfo
-    - name: Show reverse tunnel status output
-      ansible.builtin.debug:
-        var: rtunnelinfo.stdout_lines
-    - name: "Check rasmol"
-      ansible.builtin.shell: 'if [ -e {{ ultrascan_path }}/bin64/rasmol ] && [ -x {{ ultrascan_path }}/bin64/rasmol ] && [ 0 -eq `env LD_LIBRARY_PATH={{ ultrascan_path
-        }}/lib ldd {{ ultrascan_path }}/bin64/rasmol | grep "not found" | wc -l` ]; then echo "ok"; else echo "failed"; fi'
-      register: rasmolinfo
-    - name: Show RasMol status output
-      ansible.builtin.debug:
-        var: rasmolinfo.stdout_lines
+
+    - name: Inspect the legacy tunnel and RasMol installation
+      ansible.builtin.import_tasks: tasks/legacy-services.yml
+
   vars:
     ultrascan_path: "/opt/ultrascan3"
     us3_path: "/home/us3"

@@ -5,7 +5,9 @@
   register: qt_installed_details
 
 - name: Install, configure and compile qt
-  when: not qt_installed_details.stat.exists or qt_force_rebuild is defined
+  vars:
+    build_qt_test_required: "{{ not qt_installed_details.stat.exists or qt_force_rebuild is defined }}"
+  when: build_qt_test_required | bool
   block:
     - name: Check for the Qt source archive
       ansible.builtin.stat:
@@ -129,14 +131,16 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Set python alternative for RedHat
-      ansible.builtin.command:
-        cmd: alternatives --set python /usr/bin/python3
+      community.general.alternatives:
+        name: python
+        path: /usr/bin/python3
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Install qt5 dependencies RedHat, best effort (needs matching source repos)
       ansible.builtin.command:
         cmd: yum-builddep -y --enablerepo={{ crb_repo }} qt5-devel
       register: qt5_builddep
+      changed_when: "'Installed:' in qt5_builddep.stdout"
       failed_when: false
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
@@ -196,13 +200,15 @@
         state: directory
         mode: "0755"
 
-    - name: File existence sanity checkes
-      ansible.builtin.shell:
-        cmd: ls {{ item }}
-      with_items:
-        - /lib64/libXext.so
+    - name: Require the X11 extension library
+      ansible.builtin.stat:
+        path: /lib64/libXext.so
+        follow: true
+      register: qt_xext
+      failed_when: not qt_xext.stat.exists
 
     - name: Configure Qt on Red Hat with GCC 9
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> ../last_configure.gccversion && export MAKEFLAGS=-j{{ cores_for_parallel_compile }} &&
@@ -217,6 +223,7 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Configure Qt on Debian
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && gcc -v 2> ../last_configure.gccversion && ../configure -prefix /opt/qt-{{ qt_version }} -release -opensource -confirm-license
@@ -226,6 +233,7 @@
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Build Qt on Red Hat with GCC 9
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/build.gccversion && make -j{{
@@ -233,6 +241,7 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Build Qt on Debian
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/build.gccversion && make -j{{ cores_for_parallel_compile }} >
@@ -240,6 +249,7 @@
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Install Qt on Red Hat with GCC 9
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/install.gccversion && make install -j{{
@@ -247,8 +257,8 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Identify the libpq loaded by the Qt PostgreSQL driver
-      ansible.builtin.shell:
-        cmd: ldd /opt/qt-{{ qt_version }}/plugins/sqldrivers/libqsqlpsql.so | grep libpq
+      ansible.builtin.command:
+        cmd: ldd /opt/qt-{{ qt_version }}/plugins/sqldrivers/libqsqlpsql.so
       register: qpsql_libpq
       changed_when: false
       failed_when: false
@@ -256,11 +266,13 @@
 
     - name: Show QPSQL libpq, expected to be the OS /lib64 or /usr/lib64 libpq.so.5
       ansible.builtin.debug:
-        msg: "{{ qpsql_libpq.stdout | trim | default('libqsqlpsql.so not found', true) }}{{ '' if qpsql_libpq.stdout is search('=> /(usr/)?lib64/libpq') else ' --
-          WARNING: not the OS libpq' }}"
+        msg: >-
+          {{ qpsql_libpq.stdout_lines | select('search', 'libpq') | first | default('libpq not found') }}
+          {{ '' if qpsql_libpq.stdout is search('=> /(usr/)?lib64/libpq') else '-- WARNING: not the OS libpq' }}
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Install Qt on Debian
+      changed_when: build_qt_test_required | bool
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/install.gccversion && make install -j{{ cores_for_parallel_compile }} >

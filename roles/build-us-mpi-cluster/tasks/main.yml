@@ -7,7 +7,9 @@
   register: us_mpi_installed_details
 
 - name: Install, configure and compile us_mpi_analysis
-  when: not us_mpi_installed_details.stat.exists or rebuild_us_mpi is true
+  vars:
+    build_us_mpi_cluster_required: "{{ not us_mpi_installed_details.stat.exists or rebuild_us_mpi is true }}"
+  when: build_us_mpi_cluster_required | bool
 
   block:
     - name: Git clone ultrascan3 repository
@@ -54,6 +56,7 @@
         - "{{ us3_nodb_path }}/build.stderr"
 
     - name: Make us_mpi_analysis
+      changed_when: build_us_mpi_cluster_required | bool
       ansible.builtin.shell:
         chdir: "{{ us3_nodb_path }}"
         cmd: ./make-uma {{ item }} >> build.stdout 2>> build.stderr
@@ -112,7 +115,9 @@
         - { name: hpcinput-localhost-uslims3_test-00001.tar.xz, subdir: analysis }
         - { name: hpcinput-localhost-uslims3_Demo-00256.tar.xz, subdir: performance }
 
-    - name: Run mpi tests
+    - name: Run MPI tests and regenerate their output files
+      changed_when: us_mpi_test.rc == 0
+      register: us_mpi_test
       ansible.builtin.shell:
         chdir: "{{ mpi_test_path }}/{{ item.subdir }}"
         cmd: "{{ item.cmd }} > test.stdout 2> test.stderr"

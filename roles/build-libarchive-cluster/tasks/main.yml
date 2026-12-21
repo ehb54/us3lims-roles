@@ -7,7 +7,9 @@
   register: libarchive_installed_details
 
 - name: Install, configure and compile libarchive
-  when: not libarchive_installed_details.stat.exists
+  vars:
+    build_libarchive_cluster_required: "{{ not libarchive_installed_details.stat.exists }}"
+  when: build_libarchive_cluster_required | bool
   block:
     - name: Check if libarchive already downloaded
       ansible.builtin.stat:
@@ -28,21 +30,25 @@
         dest: "{{ target_dir }}"
 
     - name: Configure libarchive-{{ libarchive_vers }}
+      changed_when: build_libarchive_cluster_required | bool
       ansible.builtin.command:
         chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: ./configure --prefix={{ target_dir }}/libarchive --disable-bsdtar --disable-bsdcpio
 
     - name: Make libarchive-{{ libarchive_vers }}
+      changed_when: build_libarchive_cluster_required | bool
       ansible.builtin.command:
         chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }}
 
     - name: Check libarchive-{{ libarchive_vers }}
+      changed_when: false
       ansible.builtin.command:
         chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }} check
 
     - name: Install libarchive-{{ libarchive_vers }}
+      changed_when: build_libarchive_cluster_required | bool
       ansible.builtin.command:
         chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }} install
