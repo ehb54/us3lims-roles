@@ -147,6 +147,27 @@ class RoleContracts(unittest.TestCase):
                     dict(accept_host_keys=True)]:
             check_tasks([guard], dict(lims_conversion_settings=bad), expected=2)
 
+    def test_instance_counts_exclude_upload_and_template_directories(self):
+        for path in ["release-gate/tasks/checkouts.yml", "config-lims-lims/tasks/finish.yml"]:
+            discovery = next(task["ansible.builtin.find"] for task in load("roles/" + path)
+                             if task.get("ansible.builtin.find", {}).get("patterns") == "uslims3_*")
+            self.assertCountEqual(discovery["excludes"], ["uslims3_newlims", "uslims3_data"])
+
+    def test_qt6_build_space_only_applies_to_builds(self):
+        tasks = load("roles/build-qt6/tasks/main.yml")
+        build = next(t for t in tasks if "block" in t)
+        space = dict(build["block"][1], when=build["when"])
+        complete = [dict(stat=dict(isreg=True)) for _ in tasks[0]["loop"]]
+        inputs = dict(qt6_files=dict(results=complete), qt6_pending=dict(stat=dict(exists=False)),
+                      qt6_space=dict(stdout_lines=["Avail", "  1024"]))
+        check_tasks([space], inputs)
+        for change in [dict(qt_force_rebuild=True), dict(qt6_pending=dict(stat=dict(exists=True))),
+                       dict(qt6_files=dict(results=complete[:-1] + [dict(stat=dict(exists=False))]))]:
+            check_tasks([space], dict(inputs, **change), expected=2)
+        inputs["qt_force_rebuild"] = True
+        for free, expected in [(70 * 1024 ** 3, 0), (70 * 1024 ** 3 - 1, 2), ("unknown", 2)]:
+            check_tasks([space], dict(inputs, qt6_space=dict(stdout_lines=["Avail", str(free)])), expected)
+
     def test_php_socket_recovery(self):
         task = next(t for t in load("roles/config-lims-php/tasks/main.yml") if t.get("register") == "lims_php_socket")
         self.assertEqual(task["notify"], "restart php-fpm")

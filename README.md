@@ -393,7 +393,7 @@ The run refuses, before it changes anything, on a host without `global_config.ph
 
 It needs:
 - LIMS 4.3.0 or later, as both checkouts' `VERSION` files say. SOMO builds with Qt 6 from 4.3.0 on, so the play refuses an older tree; upgrade the LIMS on Qt 5 first.
-- About 70 GB free on the filesystem that holds `/opt` (build-qt6 checks it before building Qt).
+- A Qt 6 build requires 70 GiB free on the filesystem that holds `/opt`. Repeat runs skip this check when the core library, qmake and xcb plugin are present and no rebuild is requested. An interrupted Ninja install leaves `/opt/qt-<version>.install-pending` so the next run rebuilds even if some files were installed.
 - An idle host: no Slurm jobs and no LIMS work in flight. The play refuses a busy host and stops `us3-listen` while it runs, so no job starts while `us_mpi_analysis` is replaced; it starts it again at the end. Ask the users to close UltraScan.
 - The CodeReady Builder (PowerTools) and EPEL repositories the install enabled, for gcc-toolset-13, gperf and xcb-util-cursor.
 
