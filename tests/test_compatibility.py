@@ -87,6 +87,16 @@ class CompatibilityTests(unittest.TestCase):
             with self.subTest(field=next(iter(overrides))):
                 self.check_request(8, {**inputs, **overrides}, error, tag="site-inputs")
 
+    def test_installer_selection(self):
+        for play in ("site.yml", LEGACY):
+            inputs = dict(LIMS43, **QT6, lims_operation="install")
+            self.check_request(10, dict(inputs, lims_install_method="source", lims_install_demo=False), play=play)
+            for method in ("package", "bundle", "", "soruce", None):
+                with self.subTest(play=play, method=method):
+                    self.check_request(10, dict(inputs, lims_install_method=method),
+                                       "Unsupported installation method", play=play)
+            self.check_request(10, dict(inputs, lims_install_demo="typo"), "lims_install_demo", play=play)
+
     def test_matrix(self):
         for release in (LIMS42, LIMS43):
             for el in (8, 10):

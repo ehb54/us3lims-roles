@@ -238,7 +238,7 @@
           ansible.builtin.import_role:
             name: restart-php-fpm
 
-        - name: Install the Demo instance
+        - name: Prepare dbutils and optionally install the Demo instance
           ansible.builtin.import_role:
             name: install-demo-dbinst
         - name: Apply site cluster choices to explicitly requested existing instances

@@ -39,6 +39,19 @@ For existing inventories, `install-lims-server-playbook.yml` still targets
 a partial installation. Neither command initiates a release transition.
 Keep the inventory and encrypted site variables outside this repository.
 
+### Installation choices
+
+Both server entry points default to `lims_install_method: source`. They
+download and build from source. An explicit unsupported method fails during
+compatibility checks before package changes or source downloads.
+
+Set `lims_install_demo: false` to skip the bundled Demo archive, import and
+Demo-specific maintenance. Leave LIMS enabled. The server still prepares
+dbutils credentials, starts services and configures backups. This setting
+does not delete an existing instance or exclude it from host-wide dbutils
+checks. Keep the setting in inventory for subsequent runs. Omitting it or
+setting it back to true restores the bundled Demo workflow.
+
 ### Server compatibility
 
 | Enterprise Linux | LIMS version | Qt |
@@ -255,7 +268,7 @@ ansible-playbook -i inventory.yml site.yml --ask-vault-pass \
 ```
 
 The compatibility tag checks inputs only. A full run provisions the host,
-updates packages and attempts the bundled Demo import. See
+updates packages and attempts the bundled Demo import by default. See
 [the Demo package issue](https://github.com/ehb54/ultrascan-tickets/issues/1468)
 before attempting a 4.3.0 installation.
 

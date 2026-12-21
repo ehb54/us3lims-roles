@@ -39,9 +39,32 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_demo_selection_does_not_disable_services_or_backups(self):
+        block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        names = ["install-demo-dbinst", "start-lims-services", "config-lims-backup"]
+        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        self.assertTrue(any("ansible.builtin.template" in t and "when" not in t for t in demo))
+        gate = next(t for t in demo if t.get("ansible.builtin.import_tasks") == "demo.yml")
+        selected = []
+        for task in block:
+            role = task.get("ansible.builtin.import_role", {}).get("name")
+            if role in names:
+                condition = task.get("when", True)
+                if role == "install-demo-dbinst":
+                    self.assertIs(condition, True)
+                    condition = gate["when"]
+                selected.append({"ansible.builtin.set_fact": {"ran": "{{ ran + [role_name_under_test] }}"},
+                                 "vars": {"role_name_under_test": role}, "when": condition})
+        selected.append({"ansible.builtin.assert": {"that": "ran == expected"}})
+        defaults = load("roles/site-release-defaults/defaults/main.yml")
+        self.assertIs(defaults["lims_install_demo"], True)
+        self.assertEqual(defaults["lims_install_method"], "source")
+        for choice, expected in [(True, names), (False, names[1:]), ("false", names[1:])]:
+            check_tasks(selected, dict(ran=[], lims_install_demo=choice, expected=expected))
+
     def test_cluster_user_updates(self):
         site = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
-        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        demo = load("roles/install-demo-dbinst/tasks/demo.yml")
         def selection(tasks):
             return next(t for t in tasks if t.get("ansible.builtin.include_role", {}).get(
                 "tasks_from") == "cluster-authorizations.yml")
@@ -191,7 +214,7 @@ class RoleContracts(unittest.TestCase):
         for path, operation, suffix in [
             ("install-lims-server-playbook.yml", "preflight", "preflight"),
             ("roles/config-lims-lims/tasks/lims-tasks.yml", "host", "idle"),
-            ("roles/install-demo-dbinst/tasks/main.yml", "demo", "idle-demo"),
+            ("roles/install-demo-dbinst/tasks/demo.yml", "demo", "idle-demo"),
         ]:
             tasks = load(path)
             if operation == "preflight":
