@@ -2,28 +2,22 @@
 # tasks file for install-reverse-tunnel-service
 
 - name: Install reverse tunnel service check for RedHat family
-  fail:
+  ansible.builtin.fail:
     msg: install-reverse-tunnel requires RedHat family
   when: ansible_facts['os_family'] != "RedHat" and ansible_os_family != "Rocky"
 
 - name: Copy over template reverse tunnel service
-  template: 
+  ansible.builtin.template:
     src: rtunnel.service.j2
     dest: /etc/systemd/system/rtunnel.service
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
+  register: lims_tunnel_unit
 
-- name: "reload daemon for rtunnel.service, enabled (at bootup) : {{ rtunnel_service_enabled }}, state : {{ rtunnel_service_state }}"
+- name: Apply the requested tunnel state and reload a changed unit
   ansible.builtin.systemd:
     name: rtunnel.service
-    daemon_reload: yes
+    daemon_reload: "{{ lims_tunnel_unit is changed }}"
     enabled: "{{ rtunnel_service_enabled }}"
     state: "{{ rtunnel_service_state }}"
-    
-  
-
-
-
-
-

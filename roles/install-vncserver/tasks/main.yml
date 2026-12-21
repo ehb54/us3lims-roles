@@ -87,7 +87,7 @@
   register: lims_vnc_admin_add
   # a user registered by an earlier, partly failed run is already done
   failed_when: lims_vnc_admin_add.rc != 0 and 'is already defined' not in lims_vnc_admin_add.stderr
-  ignore_errors: true
+  changed_when: lims_vnc_admin_add.rc == 0
   when: lims_admin_fresh | bool
 
 ## Written here, not by config-lims-admin: this role runs after it in the

@@ -44,10 +44,10 @@
       ansible.builtin.file:
         path: /usr/share/modulefiles/mpi
         state: directory
-        mode: '0755'
+        mode: "0755"
 
     - name: Deploy MPICH modulefile
       ansible.builtin.template:
         src: mpich-x86_64.module.j2
         dest: /usr/share/modulefiles/mpi/mpich-x86_64
-        mode: '0644'
+        mode: "0644"

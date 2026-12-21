@@ -39,6 +39,55 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_cluster_user_updates(self):
+        site = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        def selection(tasks):
+            return next(t for t in tasks if t.get("ansible.builtin.include_role", {}).get(
+                "tasks_from") == "cluster-authorizations.yml")
+        existing = selection(site)
+        initial = selection(demo)
+        self.assertEqual(initial["vars"]["lims_cluster_targets"], ["uslims3_Demo"])
+        self.assertEqual(load("roles/site-release-defaults/defaults/main.yml")["lims_update_people_databases"], [])
+        for installed, requested, expected in [
+            (True, [], []), (False, [], ["uslims3_Demo"]),
+            (True, ["uslims3_Lab"], ["uslims3_Lab"]),
+            (False, ["uslims3_Demo", "uslims3_Lab"], ["uslims3_Demo", "uslims3_Lab"]),
+        ]:
+            tasks = [{"ansible.builtin.set_fact": {"selected": []}}]
+            for action in (initial, existing):
+                tasks.append({"ansible.builtin.set_fact": {
+                    "selected": "{{ selected + lims_cluster_targets }}"},
+                    "when": action["when"], "vars": action["vars"]})
+            tasks.append({"ansible.builtin.assert": {"that": "selected | sort == expected | sort"}})
+            check_tasks(tasks, {"demo_in_place": installed, "lims_update_people_databases": requested,
+                                "expected": expected})
+
+    def test_schema_import_guard(self):
+        tasks = load("roles/config-lims-database/tasks/main.yml")
+        probe = next(i for i, task in enumerate(tasks) if task.get("register") == "lims_database_probe")
+        self.assertTrue(tasks[probe]["no_log"])
+        self.assertNotIn("failed_when", tasks[probe])
+        for rows, fresh, expected in [
+            ([], False, 2), ([[]], False, 2), ([[{"populated": "unknown"}]], False, 2),
+            ([[{"populated": 1}]], True, 2), ([[{"populated": 1}]], False, 0),
+            ([[{"populated": 0}]], True, 0),
+        ]:
+            with self.subTest(rows=rows, fresh=fresh):
+                check_tasks([tasks[probe + 1]], {
+                    "lims_database_probe": {"query_result": rows}, "lims_site_install": fresh,
+                }, expected)
+        imports = load("roles/config-lims-database/tasks/create-database.yml")[1]
+        self.assertEqual(imports["always"][0]["ansible.builtin.file"]["state"], "absent")
+        for task in imports["block"][1:]:
+            self.assertTrue(task["no_log"])
+            for module in ("ansible.builtin.copy", "ansible.builtin.template"):
+                if module in task:
+                    self.assertEqual(task[module]["mode"], "0600")
+                    self.assertFalse(task["diff"])
+            if "ansible.builtin.shell" in task:
+                self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
+
     def test_mpich_rebuild_decision(self):
         verify = load("roles/build-mpich/tasks/verify.yml")[-1]
         decision = load("roles/build-mpich/tasks/inspect.yml")[-1]

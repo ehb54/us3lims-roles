@@ -41,7 +41,7 @@
   ansible.builtin.copy:
     dest: /usr/lib64/mpich/.lims-build
     content: "{{ mpich_build_id }}\n"
-    mode: '0644'
+    mode: "0644"
 
 - name: Report the change to the MPI runtime
   ansible.builtin.debug:

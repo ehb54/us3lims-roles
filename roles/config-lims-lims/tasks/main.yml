@@ -16,6 +16,8 @@
 
 # Create ini file
 - name: Create LIMS ini file
+  no_log: true
+  diff: false
   ansible.builtin.template:
     src: ini-template.j2
     dest: "{{ ini_cfg_path }}"

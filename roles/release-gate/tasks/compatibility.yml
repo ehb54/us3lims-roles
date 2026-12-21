@@ -36,12 +36,12 @@
   vars:
     # Keep the historical site-release-defaults combination on EL8.
     release_gate_supported_qt:
-      '8':
-        '4.1.0': ['5']
-        '4.2.0': ['5']
-        '4.3.0': ['5', '6']
-      '10':
-        '4.3.0': ['6']
+      "8":
+        "4.1.0": ["5"]
+        "4.2.0": ["5"]
+        "4.3.0": ["5", "6"]
+      "10":
+        "4.3.0": ["6"]
     release_gate_el: "{{ ansible_facts['distribution_major_version'] | string }}"
     release_gate_version: "{{ site_release_version.split('-')[0] }}"
     release_gate_choices: "{{ release_gate_supported_qt.get(release_gate_el, {}).get(release_gate_version, []) }}"

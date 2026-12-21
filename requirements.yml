@@ -1,6 +1,7 @@
 ---
 roles:
   - src: geerlingguy.repo-epel
+    version: "3.1.1"
   # config-lims-apache runs this role's task files by name (tasks/certbot.yml), tested with 5.5.0
   - src: geerlingguy.certbot
     version: "5.5.0"
@@ -12,9 +13,9 @@ roles:
 collections:
   - name: ansible.posix
     version: "2.2.2"
-  # stay below 6: community.mysql 6.0 drops MariaDB support
-  - name: community.mysql
-    version: "5.0.2"
+  # Pin the implementation used by the former community.mysql redirects.
+  - name: ansible.mysql
+    version: "5.2.1"
   - name: community.crypto
     version: "2.26.9"
   - name: community.general

@@ -12,15 +12,15 @@
 # notify already relied on before this move, just pointed the other way.
 
 - name: reload daemon
-  systemd:
-    daemon_reload: yes
+  ansible.builtin.systemd:
+    daemon_reload: true
 
 ## Only fires when something that actually changed us3-listen's config did
 ## so this run (its unit file or listen-config.php) -- see lims-tasks.yml.
 ## A restart kills every running job's monitor (and strands its job), so a
 ## run with nothing to apply must not restart it.
 - name: restart us3-listen
-  service:
+  ansible.builtin.service:
     name: us3-listen
-    enabled: yes
+    enabled: true
     state: restarted

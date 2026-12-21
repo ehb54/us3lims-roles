@@ -2,20 +2,22 @@
 - name: Install rasmol
   block:
     - name: Git clone rasmol repository
-      git:
-       repo: https://github.com/ehb54/rasmol.git
-       dest: "/tmp/rasmol"
-       version: somo-modernize
+      ansible.builtin.git:
+        repo: https://github.com/ehb54/rasmol.git
+        dest: "/tmp/rasmol"
+        version: somo-modernize
 
     - name: Copy rasmol binary to /opt/ultrascan3/bin/
       ansible.builtin.copy:
-        remote_src: yes
+        mode: "0755"
+        remote_src: true
         src: /tmp/rasmol/binaries/linux-x86_64/rasmol
         dest: /opt/ultrascan3/bin/rasmol
 
     - name: Copy rasmol.hlp to /opt/ultrascan3/bin/
       ansible.builtin.copy:
-        remote_src: yes
+        mode: "0644"
+        remote_src: true
         src: /tmp/rasmol/binaries/linux-x86_64/rasmol.hlp
         dest: /opt/ultrascan3/bin/rasmol.hlp
 
@@ -24,16 +26,16 @@
         path: /opt/ultrascan3/bin/rasmol
         owner: us3
         group: us3
-        mode: '0755'
+        mode: "0755"
 
     - name: Changing perm of /opt/ultrascan3/bin/rasmol.hlp
       ansible.builtin.file:
         path: /opt/ultrascan3/bin/rasmol.hlp
         owner: us3
         group: us3
-        mode: '0644'
+        mode: "0644"
 
-    - name: make sure bin64 is symlinked
+    - name: Make sure bin64 is symlinked
       ansible.builtin.file:
         src: /opt/ultrascan3/bin
         dest: /opt/ultrascan3/bin64

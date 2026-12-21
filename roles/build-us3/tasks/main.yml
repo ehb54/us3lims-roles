@@ -1,13 +1,12 @@
 ---
-
-- name: move old us if qt_force_rebuild is defined
-  command: mv /opt/ultrascan3 /opt/ultrascan3_qt_rebuild_backup_{{ ansible_date_time.epoch }}
+- name: Move old us if qt_force_rebuild is defined
+  ansible.builtin.command: mv /opt/ultrascan3 /opt/ultrascan3_qt_rebuild_backup_{{ ansible_date_time.epoch }}
   args:
     removes: /opt/ultrascan3
   when: qt_force_rebuild is defined
 
 - name: Check if us3 already installed, using /opt/ultrascan3/bin/us as a proxy
-  stat: 
+  ansible.builtin.stat:
     path: /opt/ultrascan3/bin/us
   register: us_installed_details
 
@@ -50,7 +49,7 @@
 ## file went missing. bin/ and lib/ stay: their programs and libraries are relinked over, and
 ## bin/ also holds what other tasks install there (rasmol).
 - name: List the tracked files already missing from /opt/ultrascan3, before its old objects are removed
-  ansible.builtin.command: git -c safe.directory=/opt/ultrascan3 -C /opt/ultrascan3 ls-files --deleted  # noqa: command-instead-of-module
+  ansible.builtin.command: git -c safe.directory=/opt/ultrascan3 -C /opt/ultrascan3 ls-files --deleted # noqa: command-instead-of-module
   register: us3_os_upgrade_deleted_before
   changed_when: false
   become: false
@@ -97,8 +96,9 @@
   register: us3_os_upgrade_owners
   when: us3_os_upgrade_rebuild | bool
 
-- name: In-place rebuild, give /opt/ultrascan3/bin to the owner of /opt/ultrascan3 for the rebuild  # noqa: risky-file-permissions
+- name: In-place rebuild, give /opt/ultrascan3/bin to the owner of /opt/ultrascan3 for the rebuild # noqa: risky-file-permissions
   ansible.builtin.file:
+    mode: "0755"
     path: /opt/ultrascan3/bin
     state: directory
     owner: "{{ us3_os_upgrade_owners.results[0].stat.pw_name }}"
@@ -108,81 +108,80 @@
     - us3_os_upgrade_owners.results[1].stat.exists
 
 - name: Install environment-modules RedHat
-  yum:
+  ansible.builtin.yum:
     name:
       - environment-modules
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install environment-modules Debian
-  yum:
+  ansible.builtin.yum:
     name:
       - environment-modules
   when: ansible_facts['os_family'] == "Debian"
-  
+
 - name: Link /etc/modulefiles to /usr/share/modules/modulefiles for Debian
-  file: 
+  ansible.builtin.file:
     src: /usr/share/modules/modulefiles
     dest: /etc/modulefiles
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Create us-gui modulefiles directory
-  file: 
+  ansible.builtin.file:
     path: /etc/modulefiles/ultrascan/
-    mode: '0755'
+    mode: "0755"
     state: directory
 
 - name: Copy over template files for ultrascan/gui modulefiles
-  template: 
+  ansible.builtin.template:
     src: gui.j2
     dest: /etc/modulefiles/ultrascan/gui
-    mode: '0644'
+    mode: "0644"
 
 - name: Copy over template files for ultrascan/gui-build modulefiles for Debian
-  template: 
+  ansible.builtin.template:
     src: gui-build.j2
     dest: /etc/modulefiles/ultrascan/gui-build
-    mode: '0644'
+    mode: "0644"
   when: not us3_gcc_toolset_modulefile
 
 - name: Copy over template files for ultrascan/gui-build modulefiles for RedHat
-  template:
+  ansible.builtin.template:
     src: gui-build-gcc-toolset-9.j2
     dest: /etc/modulefiles/ultrascan/gui-build
-    mode: '0644'
+    mode: "0644"
   when: us3_gcc_toolset_modulefile
 
 - name: Copy over template files for ultrascan/home-gui-build modulefiles for Debian
-  template:
+  ansible.builtin.template:
     src: home-gui-build.j2
     dest: /etc/modulefiles/ultrascan/home-gui-build
-    mode: '0644'
+    mode: "0644"
   when: not us3_gcc_toolset_modulefile
 
 - name: Copy over template files for ultrascan/home-gui-build modulefiles for RedHat
-  template:
+  ansible.builtin.template:
     src: home-gui-build-gcc-toolset-9.j2
     dest: /etc/modulefiles/ultrascan/home-gui-build
-    mode: '0644'
+    mode: "0644"
   when: us3_gcc_toolset_modulefile
 
 - name: Install, configure and compile us3
-  become: no
+  become: false
   block:
-
-    - name: install git dependency RedHat
-      dnf:
+    - name: Install git dependency RedHat
+      ansible.builtin.dnf:
         name:
           - git
-        update_cache: yes
-      become: yes
+        update_cache: true
+      become: true
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     ## What ultrascan3's qmake build links beyond Qt and Qwt (-larchive, -lmysqlclient, -lGLU, -lX11 -lXau,
     ## -lssl -lcrypto, -lz), and rsync for makesomo.sh. build-qt/build-qt6 install these only when they build Qt, so with a Qt already
     ## in /opt (an earlier run, or a copy) makeall.sh failed in utils (archive_entry.h) and built almost nothing.
     - name: Install the ultrascan3 build dependencies for RedHat
-      dnf:
+      ansible.builtin.dnf:
         name:
           - "{{ 'gcc-toolset-' ~ us3_gcc_toolset_version if (ansible_facts['distribution_major_version'] | int) < 10 else 'gcc-c++' }}"
           - make
@@ -198,115 +197,120 @@
           - rsync
         enablerepo: "{{ powertools | default(omit) }}"
         state: present
-      become: yes
+      become: true
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
-    - name: install git dependency Debian
-      apt:
+    - name: Install git dependency Debian
+      ansible.builtin.apt:
         name:
           - git
         state: present
-      become: yes
+      become: true
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Temporarily change /opt to allow the remote user to create a directory
-      file:
+      ansible.builtin.file:
         path: /opt
-        mode: '0777'
-      become: yes
+        mode: "0777"
+      become: true
       become_user: root
-      
+
     - name: Git clone ultrascan3 repository
-      git:
-       repo: "{{ us3_repo }}"
-       version: "{{ us3_branch }}"
-       dest: "/opt/ultrascan3"
-       update: "{{ not (us3_rebuild_in_place | bool) }}"   # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
-       umask: '0022'
-    
+      ansible.builtin.git:
+        repo: "{{ us3_repo }}"
+        version: "{{ us3_branch }}"
+        dest: "/opt/ultrascan3"
+        update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
+        umask: "0022"
+
     - name: Revert /opt to standard ownership
-      file:
+      ansible.builtin.file:
         path: /opt
-        mode: '0755'
-      become: yes
+        mode: "0755"
+      become: true
       become_user: root
 
     - name: Copy over local.pri
-      template: 
-           src: local.pri.j2
-           dest: /opt/ultrascan3/local.pri
-    
-    - name: make ultrascan3 for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+      ansible.builtin.template:
+        mode: "0644"
+        src: local.pri.j2
+        dest: /opt/ultrascan3/local.pri
+
+    - name: Make ultrascan3 for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/ultrascan3
         cmd: umask 022 && {{ us3_gcc_enable }}gcc -v 2> build.gccversion && ./makeall.sh -j {{ cores_for_parallel_compile }} > build.stdout 2> build.stderr
-      environment: 
+      environment:
         ## Qt 6 installs qhelpgenerator (makeall.sh's doc/manual step, qch) in libexec, not bin
         PATH: /opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
         QTDIR: /opt/qt-{{ qt_version }}
         QWTDIR: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-    
+
         US3DIR: /opt/ultrascan3
         QTBIN: /opt/qt-{{ qt_version }}/bin
         QTLIB: /opt/qt-{{ qt_version }}/lib
         QTINC: /opt/qt-{{ qt_version }}/include
         US3BIN: /opt/ultrascan3/bin
         US3LIB: /opt/ultrascan3/lib
-        us3 : /opt/ultrascan3
-#        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
+        us3: /opt/ultrascan3
+      #        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
-    - name: make ultrascan3 for Debian
-      shell:
+    - name: Make ultrascan3 for Debian
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/ultrascan3
         cmd: umask 022 && ./makeall.sh -j {{ cores_for_parallel_compile }} > build.stdout 2> build.stderr
-      environment: 
+      environment:
         ## Qt 6 installs qhelpgenerator (makeall.sh's doc/manual step, qch) in libexec, not bin
         PATH: /opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
         QTDIR: /opt/qt-{{ qt_version }}
         QWTDIR: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-    
+
         US3DIR: /opt/ultrascan3
         QTBIN: /opt/qt-{{ qt_version }}/bin
         QTLIB: /opt/qt-{{ qt_version }}/lib
         QTINC: /opt/qt-{{ qt_version }}/include
         US3BIN: /opt/ultrascan3/bin
         US3LIB: /opt/ultrascan3/lib
-        us3 : /opt/ultrascan3
-#        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
+        us3: /opt/ultrascan3
+      #        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Stop on makeall.sh build errors
       ansible.builtin.include_tasks: makeall-check.yml
 
-  when: us_installed_details.stat.exists == false or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+  when: not us_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
 - name: Check if us_somo already installed, using /opt/ultrascan3/bin/us3_somo as a proxy
-  stat: 
+  ansible.builtin.stat:
     path: /opt/ultrascan3/bin/us3_somo
   register: us_somo_installed_details
 
 - name: Install, configure and compile us_somo
-  become: no
+  become: false
   block:
-
     - name: Clean up build_somo.stdout, .stderr
-      file:
+      ansible.builtin.file:
         path: "{{ item }}"
         state: absent
       with_items:
         - /opt/ultrascan3/build_somo.stdout
         - /opt/ultrascan3/build_somo.stderr
 
-    - name: copy over local.pri
-      template: 
+    - name: Copy over local.pri
+      ansible.builtin.template:
+        mode: "0644"
         src: somo.local.pri.j2
         dest: /opt/ultrascan3/us_somo/develop/local.pri
-    
-    - name: Extra qmakes for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+
+    # EL8 sources the compiler environment in this shell before qmake.
+    - name: Extra qmakes for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10) # noqa: command-instead-of-shell
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/ultrascan3/us_somo/develop/{{ item }}
-        cmd: "{{ us3_gcc_enable }}/opt/qt-{{ qt_version }}/bin/qmake {{ item }}.pro"
+        cmd: "{{ us3_gcc_enable }}exec /opt/qt-{{ qt_version }}/bin/qmake {{ item }}.pro"
       with_items:
         - us_admin
         - us_saxs_cmds_t
@@ -314,7 +318,8 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Extra qmakes for Debian
-      shell:
+      changed_when: true
+      ansible.builtin.command:
         chdir: /opt/ultrascan3/us_somo/develop/{{ item }}
         cmd: /opt/qt-{{ qt_version }}/bin/qmake {{ item }}.pro
       with_items:
@@ -324,62 +329,65 @@
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Make somo for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/ultrascan3
         cmd: umask 022 && {{ us3_gcc_enable }}./makesomo.sh -j {{ cores_for_parallel_compile }} >> build_somo.stdout 2>> build_somo.stderr
-      environment: 
+      environment:
         PATH: /opt/qt-{{ qt_version }}/bin/:/usr/bin:/usr/local/bin:/bin
         QTDIR: /opt/qt-{{ qt_version }}
         QWTDIR: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-    
+
         US3DIR: /opt/ultrascan3
         QTBIN: /opt/qt-{{ qt_version }}/bin
         QTLIB: /opt/qt-{{ qt_version }}/lib
         QTINC: /opt/qt-{{ qt_version }}/include
         US3BIN: /opt/ultrascan3/bin
         US3LIB: /opt/ultrascan3/lib
-        us3 : /opt/ultrascan3
-        ULTRASCAN:  /opt/ultrascan3/
-#        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
+        us3: /opt/ultrascan3
+        ULTRASCAN: /opt/ultrascan3/
+      #        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Make somo for Debian
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/ultrascan3
         cmd: umask 022 && ./makesomo.sh -j {{ cores_for_parallel_compile }} >> build_somo.stdout 2>> build_somo.stderr
-      environment: 
+      environment:
         PATH: /opt/qt-{{ qt_version }}/bin/:/usr/bin:/usr/local/bin:/bin
         QTDIR: /opt/qt-{{ qt_version }}
         QWTDIR: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-    
+
         US3DIR: /opt/ultrascan3
         QTBIN: /opt/qt-{{ qt_version }}/bin
         QTLIB: /opt/qt-{{ qt_version }}/lib
         QTINC: /opt/qt-{{ qt_version }}/include
         US3BIN: /opt/ultrascan3/bin
         US3LIB: /opt/ultrascan3/lib
-        us3 : /opt/ultrascan3
-        ULTRASCAN:  /opt/ultrascan3/
-#        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
+        us3: /opt/ultrascan3
+        ULTRASCAN: /opt/ultrascan3/
+      #        LD_LIBRARY: ${US3LIB}:${QTLIB}:${QWTLIB}:${OLPATH}:${USDIR}
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Stop on makesomo.sh build errors
       ansible.builtin.include_tasks: makesomo-check.yml
 
     - name: Make convenience us.sh, us_somo.sh us_env.sh
-      template: 
+      ansible.builtin.template:
         src: "{{ item }}.j2"
         dest: /opt/ultrascan3/bin/{{ item }}
-        mode: '0755'
+        mode: "0755"
       with_items:
         - us.sh
         - us_somo.sh
         - us_env.sh
 
-  when: us_somo_installed_details.stat.exists == false or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
-- name: In-place rebuild, give /opt/ultrascan3/bin its own owner and group back  # noqa: risky-file-permissions
+- name: In-place rebuild, give /opt/ultrascan3/bin its own owner and group back # noqa: risky-file-permissions
   ansible.builtin.file:
+    mode: "0755"
     path: /opt/ultrascan3/bin
     state: directory
     owner: "{{ us3_os_upgrade_owners.results[1].stat.pw_name }}"
@@ -389,68 +397,80 @@
     - us3_os_upgrade_owners.results[1].stat.exists
 
 - name: Install dependencies to build documentation for us3 for RedHat
-  yum:
+  ansible.builtin.yum:
     name:
       - perl-Template-Toolkit
     state: present
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install dependencies to build documentation for us3 for Debian
-  yum:
+  ansible.builtin.yum:
     name:
       - libtemplate-perl
     state: present
   when: ansible_facts['os_family'] == "Debian"
 
-- name: Check for us3 documentation requirements.txt
-  stat:
-    path: /opt/ultrascan3/doc/manual/source/requirements.txt
-  register: us3_doc_requirements
+- name: Check for installed Qt help
+  ansible.builtin.stat:
+    path: /opt/ultrascan3/bin/manual.qch
+  register: us3_manual_ready
 
-- name: Install pip3 requirements to build documentation for us3 for RedHat
-  shell:
-    chdir: /opt/ultrascan3/doc/manual/source
-    cmd: umask 022 && python3.12 -m ensurepip && python3.12 -m pip install -r requirements.txt
-  when:
-    - us3_doc_requirements.stat.exists
-    - ansible_facts['os_family'] in ["RedHat", "Rocky"]
+- name: Rebuild the manual with UltraScan or when its previous build is incomplete
+  when: not us_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool or not us3_manual_ready.stat.exists
+  block:
+    - name: Check for us3 documentation requirements.txt
+      ansible.builtin.stat:
+        path: /opt/ultrascan3/doc/manual/source/requirements.txt
+      register: us3_doc_requirements
 
-- name: Create temporary bin directory
-  file:
-    path: /tmp/python_bin
-    state: directory
+    - name: Install pip3 requirements to build documentation for us3 for RedHat
+      changed_when: true
+      ansible.builtin.shell:
+        chdir: /opt/ultrascan3/doc/manual/source
+        cmd: umask 022 && python3.12 -m ensurepip && python3.12 -m pip install -r requirements.txt
+      when:
+        - us3_doc_requirements.stat.exists
+        - ansible_facts['os_family'] in ["RedHat", "Rocky"]
 
-- name: Create symlink for Makefile to find
-  file:
-    src: /usr/bin/python3.12
-    dest: /tmp/python_bin/python3
-    state: link
+    - name: Create temporary bin directory
+      ansible.builtin.file:
+        mode: "0755"
+        path: /opt/ultrascan3/doc/manual/.python_bin
+        state: directory
 
-- name: Build documentation for us3 for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-  shell:
-    chdir: /opt/ultrascan3/doc/manual
-    cmd: umask 022 && {{ us3_gcc_enable }}gcc -v 2> build_doc.gccversion && make -j1 > build_doc.stdout 2> build_doc.stderr
-  environment: 
-    ## Qt 6 installs qhelpgenerator (used by the doc Makefile's "qch" target) in libexec, not bin
-    PATH: /tmp/python_bin:/opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+    - name: Create symlink for Makefile to find
+      ansible.builtin.file:
+        src: /usr/bin/python3.12
+        dest: /opt/ultrascan3/doc/manual/.python_bin/python3
+        state: link
 
-- name: Build documentation for us3 for Debian
-  shell:
-    chdir: /opt/ultrascan3/doc/manual
-    cmd: umask 022 && gcc -v 2> build_doc.gccversion && make -j1 > build_doc.stdout 2> build_doc.stderr
-  environment: 
-    ## Qt 6 installs qhelpgenerator (used by the doc Makefile's "qch" target) in libexec, not bin
-    PATH: /tmp/python_bin:/opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
-  when: ansible_facts['os_family'] == "Debian"
+    - name: Build documentation for us3 for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
+      changed_when: true
+      ansible.builtin.shell:
+        chdir: /opt/ultrascan3/doc/manual
+        cmd: umask 022 && {{ us3_gcc_enable }}gcc -v 2> build_doc.gccversion && make -j1 > build_doc.stdout 2> build_doc.stderr
+      environment:
+        ## Qt 6 installs qhelpgenerator (used by the doc Makefile's "qch" target) in libexec, not bin
+        PATH: /opt/ultrascan3/doc/manual/.python_bin:/opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
+      when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+
+    - name: Build documentation for us3 for Debian
+      changed_when: true
+      ansible.builtin.shell:
+        chdir: /opt/ultrascan3/doc/manual
+        cmd: umask 022 && gcc -v 2> build_doc.gccversion && make -j1 > build_doc.stdout 2> build_doc.stderr
+      environment:
+        ## Qt 6 installs qhelpgenerator (used by the doc Makefile's "qch" target) in libexec, not bin
+        PATH: /opt/ultrascan3/doc/manual/.python_bin:/opt/qt-{{ qt_version }}/bin/:/opt/qt-{{ qt_version }}/libexec:/usr/bin:/usr/local/bin:/bin
+      when: ansible_facts['os_family'] == "Debian"
 
 - name: Create group for us3
-  group:
+  ansible.builtin.group:
     name: us3
     state: present
 
 - name: Create the ultrascan3 user
-  user:
+  ansible.builtin.user:
     name: us3
     comment: ultrascan3 system user
     group: us3
@@ -458,9 +478,9 @@
     state: present
 
 - name: Copy assistant to us3/bin
-  copy:
+  ansible.builtin.copy:
     src: /opt/qt-{{ qt_version }}/bin/assistant
-    remote_src: yes
+    remote_src: true
     dest: /opt/ultrascan3/bin/assistant
     owner: us3
     group: us3
@@ -491,32 +511,31 @@
   when: us3_os_upgrade_rebuild | bool
 
 - name: Symlink docs for somo
-  file:
+  ansible.builtin.file:
     src: "/opt/ultrascan3/us_somo/somo/doc"
     dest: "/opt/ultrascan3/somo/doc"
     state: link
 
 - name: Copy zz-us3.sh to /etc/profile.d
-  copy:
+  ansible.builtin.copy:
     src: zz-us3.sh
     dest: /etc/profile.d/zz-us3.sh
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
 
 # replaced by zz-us3.sh, which runs after Lmod default-module scripts (ultrascan-tickets#1199)
 - name: Remove the old /etc/profile.d/us3.sh
-  file:
+  ansible.builtin.file:
     path: /etc/profile.d/us3.sh
     state: absent
 
 - name: Check if rasmol already installed, using /opt/ultrascan3/bin/rasmol
-  stat: 
+  ansible.builtin.stat:
     path: /opt/ultrascan3/bin/rasmol
   register: rasmol_installed
 
 - name: Install rasmol
-  include_role:
+  ansible.builtin.include_role:
     name: install-rasmol
-  when: rasmol_installed.stat.exists == false
-
+  when: not rasmol_installed.stat.exists

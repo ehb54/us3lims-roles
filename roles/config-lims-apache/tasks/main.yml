@@ -1,25 +1,24 @@
-- name: install apache
-  dnf:
+---
+- name: Install apache
+  ansible.builtin.dnf:
     name:
       - httpd
       - mod_ssl
-    update_cache: yes
+    update_cache: true
 
-- name: Enable service httpd, and not touch the state
-  service:
-        name: httpd
-        enabled: yes
-- name: Start service httpd, if not started
-  service:
-        name: httpd
-        state: started
+- name: Enable and start Apache
+  ansible.builtin.service:
+    name: httpd
+    enabled: true
+    state: started
 
 - name: Ensure www path exists
-  file:
-        path: "{{ www_base }}"
-        owner: us3
-        group: "{{ www_user }}"
-        state: directory
+  ansible.builtin.file:
+    mode: "0755"
+    path: "{{ www_base }}"
+    owner: us3
+    group: "{{ www_user }}"
+    state: directory
 
 - name: Warning if certbot fails
   ansible.builtin.debug:
@@ -44,60 +43,64 @@
   when: self_signed == 'no'
 
 - name: Create ssl folder for self-signed cert
-  file:
-        path: "{{ ssl_self_base_path }}"
-        state: directory
+  ansible.builtin.file:
+    mode: "0755"
+    path: "{{ ssl_self_base_path }}"
+    state: directory
   when: self_signed == 'yes'
 
 ## openssl_privatekey, openssl_csr and openssl_certificate (community.crypto) need the python
 ## cryptography library on the host. EL8 has it with platform-python; a fresh EL10 install may not.
-- name: install python3-cryptography for the self-signed cert modules
-  dnf:
-        name: python3-cryptography
-        state: present
+- name: Install python3-cryptography for the self-signed cert modules
+  ansible.builtin.dnf:
+    name: python3-cryptography
+    state: present
   when: self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
 
-- name: generate the self-signed private key
-  openssl_privatekey:
-        path: "{{ ssl_self_key_path }}"
+- name: Generate the self-signed private key
+  community.crypto.openssl_privatekey:
+    path: "{{ ssl_self_key_path }}"
   when: self_signed == 'yes'
 
-- name: generate the self-signed csr
-  openssl_csr:
-        path: "{{ ssl_self_csr_path }}"
-        privatekey_path: "{{ ssl_self_key_path }}"
+- name: Generate the self-signed csr
+  community.crypto.openssl_csr:
+    path: "{{ ssl_self_csr_path }}"
+    privatekey_path: "{{ ssl_self_key_path }}"
   when: self_signed == 'yes'
 
 - name: Generate self signed ssl
-  openssl_certificate:
-        provider: selfsigned
-        path: "{{ ssl_self_cert_path }}"
-        privatekey_path: "{{ ssl_self_key_path }}"
-        csr_path: "{{ ssl_self_csr_path }}"
+  community.crypto.x509_certificate:
+    provider: selfsigned
+    path: "{{ ssl_self_cert_path }}"
+    privatekey_path: "{{ ssl_self_key_path }}"
+    csr_path: "{{ ssl_self_csr_path }}"
   when: self_signed == 'yes'
 
 - name: Configure base apache2 config from template
-  template:
-        src: httpd.conf.j2
-        dest: /etc/httpd/conf/httpd.conf
-        backup: yes
+  ansible.builtin.template:
+    mode: "0644"
+    src: httpd.conf.j2
+    dest: /etc/httpd/conf/httpd.conf
+    backup: true
 
 - name: Configure virtual host for redirect
-  template:
-        src: http-server.conf.j2
-        dest: "/etc/httpd/conf.d/http-{{ server_name }}.conf"
-        backup: yes
+  ansible.builtin.template:
+    mode: "0644"
+    src: http-server.conf.j2
+    dest: "/etc/httpd/conf.d/http-{{ server_name }}.conf"
+    backup: true
   notify:
-        - restart apache
+    - restart apache
   when: not NO_LIMS | default(false) | bool
 
-- name: configure Virtual host for ssl
-  template:
-        src: https-server.conf.j2
-        dest: "/etc/httpd/conf.d/https-{{ server_name }}.conf"
-        backup: yes
+- name: Configure Virtual host for ssl
+  ansible.builtin.template:
+    mode: "0644"
+    src: https-server.conf.j2
+    dest: "/etc/httpd/conf.d/https-{{ server_name }}.conf"
+    backup: true
   notify:
-        - restart apache
+    - restart apache
   when: not NO_LIMS | default(false) | bool
 
 ## This task used to

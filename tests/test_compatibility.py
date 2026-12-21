@@ -18,7 +18,7 @@ LIMS43 = {"site_release": "main", "site_release_version": "4.3.0-dev"}
 
 
 class CompatibilityTests(unittest.TestCase):
-    def check_request(self, el, settings, error=None, play="site.yml"):
+    def check_request(self, el, settings, error=None, play="site.yml", tag="compatibility"):
         host = "lims_servers" if play == "site.yml" else "example-host"
         inputs = {
             "ansible_facts": {"os_family": "RedHat", "distribution_major_version": str(el)},
@@ -29,12 +29,13 @@ class CompatibilityTests(unittest.TestCase):
         }
         result = subprocess.run(
             ["ansible-playbook", "-i", host + ",", "-c", "local", "--check",
-             "--tags", "compatibility", play, "-e", json.dumps(inputs)],
+             "--tags", tag, play, "-e", json.dumps(inputs)],
             cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             env=dict(os.environ, ANSIBLE_GATHERING="explicit", ANSIBLE_NOCOLOR="1",
                      ANSIBLE_STDOUT_CALLBACK="default"),
             timeout=45,
         )
+        self.assertNotIn("private-fixture", result.stdout)
         self.assertEqual(result.returncode, 2 if error else 0, result.stdout)
         self.assertIn("changed=0", result.stdout)
         self.assertNotIn("no hosts matched", result.stdout)
@@ -43,6 +44,34 @@ class CompatibilityTests(unittest.TestCase):
         else:
             self.assertIn("Require all component refs", result.stdout)
             self.assertIn("ok: [" + host + "]", result.stdout)
+
+    def test_site_inputs(self):
+        credentials = dict.fromkeys((
+            "us3_db_pass", "root_db_pass", "admins_db_pass", "gbl_db_pass",
+            "us3php_db_pass", "limsadmin_db_pass", "postfix_relay_smtp_user",
+            "postfix_relay_smtp_password",
+        ), "private-fixture")
+        inputs = dict(LIMS42, **QT5, **credentials, lims_operation="install",
+                      ansible_processor_vcpus=4, rtunnel_service_port=22011,
+                      lims_admin_public_keys={"operator": "ssh-ed25519 AAAA"})
+        for play in ("site.yml", LEGACY):
+            self.check_request(8, inputs, play=play, tag="site-inputs")
+        self.check_request(8, dict(inputs, lims_update_people_databases=["uslims3_Lab", "uslims3_Core"]),
+                           play=LEGACY, tag="site-inputs")
+        for overrides, error in [
+            ({"lims_update_people_databases": "uslims3_Demo"}, "Supply a list"),
+            ({"lims_update_people_databases": ["uslims3_*"]}, "Supply a list"),
+            ({"lims_update_people_databases": ["uslims3_global"]}, "Supply a list"),
+            ({"root_db_pass": ""}, "Set root_db_pass"),
+            ({"admins_db_pass": "private-fixture'bad"}, "Set admins_db_pass"),
+            ({"postfix_relay_smtp_password": "put_app_password_here"}, "Set postfix"),
+            ({"rtunnel_service_port": "220XX"}, "Check TLS"),
+            ({"submit_remoteonly": "bogus"}, "Check TLS"),
+            ({"slurm_cores": 5}, "Check TLS"),
+            ({"submit_localonly": True, "submit_remoteonly": True}, "Check TLS"),
+        ]:
+            with self.subTest(field=next(iter(overrides))):
+                self.check_request(8, {**inputs, **overrides}, error, tag="site-inputs")
 
     def test_matrix(self):
         for release in (LIMS42, LIMS43):

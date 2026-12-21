@@ -1,0 +1,38 @@
+---
+# Gridctl reads each instance's cluster_config.php, falling back to the site's
+# new-instance configuration. It sets the column default and all existing rows.
+- name: Read registered databases with a people table
+  ansible.mysql.mysql_query:
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+    config_file: ""
+    query: >-
+      SELECT m.dbname FROM newus3.metadata AS m
+      JOIN information_schema.columns AS c ON c.table_schema = m.dbname
+      WHERE c.table_name = 'people' AND c.column_name = 'clusterAuthorizations'
+  register: lims_cluster_instances
+  changed_when: false
+  no_log: true
+  check_mode: false
+
+- name: Require all requested instances before replacing any user authorizations
+  ansible.builtin.assert:
+    that:
+      - lims_cluster_targets | difference(registered) | length == 0
+    fail_msg: "Unregistered or incomplete LIMS instances {{ lims_cluster_targets | difference(registered) }}"
+    quiet: true
+  vars:
+    registered: "{{ lims_cluster_instances.query_result[0] | map(attribute='dbname') | list }}"
+
+# Some releases print a database error and exit zero. Require the final acknowledgement.
+- name: Apply the configured active clusters to every person in each selected instance
+  ansible.builtin.command:
+    chdir: "{{ user_home }}/us3/lims/bin"
+    argv: [php, set_cluster_authorizations.php, "{{ item }}", updatepeople]
+  loop: "{{ lims_cluster_targets | unique(case_sensitive=true) }}"
+  register: lims_cluster_update
+  failed_when: >-
+    lims_cluster_update.rc != 0 or
+    (item ~ '.people all people clusterAuthorizations updated') not in lims_cluster_update.stdout
+  changed_when: true

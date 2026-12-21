@@ -20,7 +20,8 @@
 # site_release matching the old checkout with every *_branch pinned newer otherwise moved the
 # code while the site's data stayed behind.
 
-- block:
+- name: Check the release identity before checkout
+  block:
     - name: "{{ release_gate_label }}: refuse to continue without site_release_version"
       ansible.builtin.fail:
         msg: >-

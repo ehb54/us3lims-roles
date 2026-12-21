@@ -1,29 +1,32 @@
 ---
-- name: install php related dependencies
-  dnf:
-      enablerepo: "{{ powertools }}"
-      # PHP 8 (EL9+) has json built in; there is no php-json package
-      name: "{{ packages | reject('equalto', 'php-json') | list if (ansible_facts['distribution_major_version'] | int) >= 9 else packages }}"
-      update_cache: yes
+- name: Install php related dependencies
+  ansible.builtin.dnf:
+    enablerepo: "{{ powertools }}"
+    # PHP 8 (EL9+) has json built in; there is no php-json package
+    name: "{{ packages | reject('equalto', 'php-json') | list if (ansible_facts['distribution_major_version'] | int) >= 9 else packages }}"
+    update_cache: true
 
 ## dbinst's show_image.php calls mb_strlen()
 - name: Install php-mbstring
-  dnf:
-      name: php-mbstring
-      state: present
+  ansible.builtin.dnf:
+    name: php-mbstring
+    state: present
   when: not lims_pre_430 | default(false) | bool
 
 # an imagick.so built for another php version exists but does not load
-- name: Check if magik loads
-  command: >-
+- name: Check whether PHP can load Imagick
+  ansible.builtin.command: >-
     php -n -d extension=imagick.so -r "exit(extension_loaded('imagick') ? 0 : 1);"
   register: imagick_module
   changed_when: false
-  failed_when: false
+  failed_when: imagick_module.rc not in [0, 1]
 
 # umask 022 so a host running Ansible with umask 0027 leaves imagick.so readable to php-fpm
-- name: Install magik
-  shell: umask 022 && echo '' | /usr/bin/pecl install -f imagick-{{ lims_php_imagick_version }}
+- name: Install the Imagick extension
+  ansible.builtin.shell:
+    cmd: umask 022 && /usr/bin/pecl install -f imagick-{{ lims_php_imagick_version | quote }}
+    stdin: ""
+  changed_when: true
   when: imagick_module.rc != 0
 
 ## Default KillMode ("control-group") sends the stop signal to every
@@ -36,12 +39,14 @@
 ## php-fpm's own master already manages directly.
 - name: Create folder for the php-fpm systemd drop-in
   ansible.builtin.file:
+    mode: "0755"
     path: /etc/systemd/system/php-fpm.service.d/
     state: directory
   when: not lims_pre_430 | default(false) | bool
 
 - name: Install the php-fpm KillMode override
   ansible.builtin.template:
+    mode: "0644"
     src: killmode-process.conf.j2
     dest: /etc/systemd/system/php-fpm.service.d/killmode-process.conf
   notify:
@@ -53,25 +58,27 @@
 ## settings (memory_limit, post_max_size, expose_php, imagick) and without session.sid_length and
 ## session.sid_bits_per_character, which php 8.4 deprecates, so the file also starts clean on php 8.4
 - name: Configure php.ini
-  copy:
-        src: "{{ 'php-el10.ini' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'php.ini' }}"
-        dest: /etc/php.ini
-        backup: yes
+  ansible.builtin.copy:
+    mode: "0644"
+    src: "{{ 'php-el10.ini' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'php.ini' }}"
+    dest: /etc/php.ini
+    backup: true
   notify: restart php-fpm
 
-
 - name: Configure php-fpm.conf
-  copy:
-        src: php-fpm.conf
-        dest: /etc/php-fpm.conf
-        backup: yes
+  ansible.builtin.copy:
+    mode: "0644"
+    src: php-fpm.conf
+    dest: /etc/php-fpm.conf
+    backup: true
   notify: restart php-fpm
 
 - name: Configure www.conf
-  copy:
-        src: www.conf
-        dest: /etc/php-fpm.d/www.conf
-        backup: yes
+  ansible.builtin.copy:
+    mode: "0644"
+    src: www.conf
+    dest: /etc/php-fpm.d/www.conf
+    backup: true
   notify: restart php-fpm
 
 ## www.conf's pool runs as user=us3, group=apache, but the log directory and
@@ -85,7 +92,7 @@
     state: directory
     owner: root
     group: apache
-    mode: '0775'
+    mode: "0775"
   when: not lims_pre_430 | default(false) | bool
 
 - name: Ensure the pool's own error and slow logs are writable by the pool
@@ -94,7 +101,7 @@
     state: touch
     owner: us3
     group: apache
-    mode: '0664'
+    mode: "0664"
     access_time: preserve
     modification_time: preserve
   loop:

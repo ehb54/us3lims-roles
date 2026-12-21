@@ -10,15 +10,14 @@
   ansible.builtin.service:
     name: firewalld
     state: started
-  changed_when: false
 
 - name: Configure firewall rules
   ansible.posix.firewalld:
     zone: public
     service: "{{ item }}"
     permanent: true
+    immediate: true
     state: enabled
-  notify: reload firewalld
   loop:
     - https
     - http
@@ -33,10 +32,6 @@
     zone: public
     port: "{{ udpport | default(12233) }}/udp"
     permanent: true
+    immediate: true
     state: enabled
-  notify: reload firewalld
   when: not NO_LIMS | default(false) | bool
-
-- name: reload firewall
-  ansible.builtin.shell:
-    cmd: firewall-cmd --reload

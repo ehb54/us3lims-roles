@@ -1,82 +1,34 @@
 ---
 # tasks file for install-demo-dbinst
 
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
-- name: copy over demo data to ~us3/lims/database/utils/dbmigrate
+- name: Copy over demo data to ~us3/lims/database/utils/dbmigrate
   ansible.builtin.copy:
     src: export-full-uslims.aucsolutions.com.tar
     dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-uslims.aucsolutions.com.tar"
     owner: us3
     group: us3
-    mode: '0644'
+    mode: "0644"
 
-- name: create my.cnf in ~us3/lims/database/utils
-  template:
+- name: Provide the private client configuration for dbutils
+  ansible.builtin.template:
     src: my.cnf.j2
-    dest: "{{ user_home }}/us3/lims/database/utils/my.cnf"
+    dest: "{{ user_home }}/us3/lims/database/utils/{{ item }}"
     owner: us3
     group: us3
-    mode: '0600'
-    
-- name: create my.cnf in ~us3/lims/database/utils/dbmigrate
-  template:
-    src: my.cnf.j2
-    dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/my.cnf"
-    owner: us3
-    group: us3
-    mode: '0600'
+    mode: "0600"
+  loop: [my.cnf, dbmigrate/my.cnf]
+  no_log: true
+  diff: false
 
-- name: copy ~us3/lims/database/utils/db_config.php.template to db_config.php
-  ansible.builtin.copy:
-    src: "{{ user_home }}/us3/lims/database/utils/db_config.php.template"
-    dest: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    remote_src: yes
-    owner: us3
-    group: us3
-    mode: '0600'
-  
-- name: replace SET_HOSTNAME ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET_HOSTNAME"
-    replace: "{{ hostname }}"
-
-- name: replace SET_HOST ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET_HOST"
-    replace: "localhost"
-
-- name: replace SET_USER ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET_USER"
-    replace: "root"
-
-- name: replace SET_PASSWORD ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET_PASSWORD"
-    replace: "{{ root_db_pass }}"
-
-- name: replace SET_EMAIL ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET_EMAIL"
-    replace: "{{ admin_email }}"
-
-- name: replace SET-{{ item }} in ~us3/lims/database/utils/db_config.php
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "SET-{{ item }}"
-    replace: "{{ lookup('vars', '{{ item }}' ) }}"
-  loop: >-
-    {{ ['us3_branch', 'sql_branch', 'dbinst_branch', 'gridctl_branch', 'common_branch',
-        'newinst_branch', 'webinfo_branch', 'utils_branch']
-       + (['airavata_branch'] if lims_pre_430 | default(false) | bool else []) }}
+- name: Preserve existing site settings when dbutils is already configured
+  ansible.builtin.include_role:
+    name: config-lims-backup
+    tasks_from: db-config.yml
 
 ## A re-run of the play finds the demo instance in place, and stage3_import_databases.php then fails on it.
 ## The import and the password reset are skipped when all of the instance is there: its docroot, its
@@ -117,21 +69,21 @@
     msg: "uslims3_Demo is already in place (docroot, {{ demo_db_counts.stdout.split()[0] }} tables, metadata row): import and password reset skipped"
   when: demo_in_place | bool
 
-- name: import data in case of failure notice
+- name: Import data in case of failure notice
   ansible.builtin.debug:
     msg: |
-         If the next step fails, it is possible the database structure changed or the uslims3_Demo db already exists
-         For the former case, a new demo dataset should be created with a compatible db field structure
-           alternatively, one could set the branches in the playbook to an earlier (compabitle) release
-           and rerun the playbook and subqeuently upgrade using the full upgrade strategy
-         The log file for this command is on the host server in ~us3/lims/database/utils/lastmigrate.log
-         If you need to rerun this role, you will need to clean out the old database on the host
-         This can be achieved by manually running the following commands on the host:
-           rm -fr /srv/www/htdocs/uslims3/uslims3_Demo
-           rm -fr ~us3/lims/database/utils/dbmigrate/import*
-         and under the mysql shell on the host:
-           drop database uslims3_Demo;
-           delete from newus3.metadata where dbname='uslims3_Demo';
+      If the next step fails, it is possible the database structure changed or the uslims3_Demo db already exists
+      For the former case, a new demo dataset should be created with a compatible db field structure
+        alternatively, one could set the branches in the playbook to an earlier (compabitle) release
+        and rerun the playbook and subqeuently upgrade using the full upgrade strategy
+      The log file for this command is on the host server in ~us3/lims/database/utils/lastmigrate.log
+      If you need to rerun this role, you will need to clean out the old database on the host
+      This can be achieved by manually running the following commands on the host:
+        rm -fr /srv/www/htdocs/uslims3/uslims3_Demo
+        rm -fr ~us3/lims/database/utils/dbmigrate/import*
+      and under the mysql shell on the host:
+        drop database uslims3_Demo;
+        delete from newus3.metadata where dbname='uslims3_Demo';
   when: not demo_in_place | bool
 
 ## The import runs as us3 (ultrascan-tickets#1405): stage3_import_databases.php's makeconfig.php call writes
@@ -143,17 +95,24 @@
     state: touch
     owner: us3
     group: us3
-    mode: '0644'
+    mode: "0600"
     access_time: preserve
     modification_time: preserve
   when:
     - not NO_LIMS | default(false) | bool
     - not demo_in_place | bool
 
-- name: import data
+- name: Import data
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/database/utils/dbmigrate"
-    cmd: "yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims.aucsolutions.com {{ hostname }} {{ ipaddr_ext }} > lastmigrate.log 2>&1"
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims.aucsolutions.com \
+        {{ hostname | quote }} {{ ipaddr_ext | quote }} > lastmigrate.log 2>&1
+      # yes exits on SIGPIPE when PHP stops reading. PHP owns the import result.
+      exit "${PIPESTATUS[1]}"
+  changed_when: true
   become: true
   become_user: us3
   when:
@@ -181,19 +140,25 @@
     - not NO_LIMS | default(false) | bool
     - not demo_in_place | bool
 
-- name: update passwords
-  ansible.builtin.shell:
+- name: Set initial Demo passwords
+  no_log: true
+  changed_when: true
+  ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/database/utils"
     cmd: "php uslims_people.php --update --db uslims3_Demo"
   when:
     - not NO_LIMS | default(false) | bool
     - not demo_in_place | bool
 
-- name: run ~us3/lims/bin/set_cluster_authorizations.php uslims3_Demo updatepeople
-  ansible.builtin.shell:
-    chdir: "{{ user_home }}/us3/lims/bin"
-    cmd: "php set_cluster_authorizations.php uslims3_Demo updatepeople"
-  when: not NO_LIMS | default(false) | bool
+- name: Initialize cluster authorizations for newly imported Demo users
+  ansible.builtin.include_role:
+    name: config-lims-lims
+    tasks_from: cluster-authorizations.yml
+  vars:
+    lims_cluster_targets: [uslims3_Demo]
+  when:
+    - not NO_LIMS | default(false) | bool
+    - not demo_in_place | bool
 
 # The imported instance needs its UTC boundary before the audit migration.
 - name: Check whether uslims_upgrade.php exists (an older dbutils checkout, e.g. a 4.2.0-pinned host, may not have it)
@@ -213,5 +178,6 @@
 
 - name: Note that uslims_upgrade.php was skipped (dbutils checkout predates it)
   ansible.builtin.debug:
-    msg: "{{ user_home }}/us3/lims/database/utils has no uslims_upgrade.php -- skipping uslims3_Demo's UTC boundary/migration step; pin utils_branch/site_release to 4.3.0 or newer to run it."
+    msg: "{{ user_home }}/us3/lims/database/utils has no uslims_upgrade.php -- skipping uslims3_Demo's UTC boundary/migration step; pin utils_branch/site_release
+      to 4.3.0 or newer to run it."
   when: (not NO_LIMS | default(false) | bool) and not demo_uslims_upgrade_script.stat.exists

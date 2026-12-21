@@ -1,161 +1,94 @@
 ---
-- set_fact:
-    user_home: "/home"
-  when: user_home is undefined
-
-- name: Create newus3 database
-  mysql_db:
-        name: "{{ us3_db_name }}"
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-
-- name: Create global database
-  mysql_db:
-        name: "{{ gbl_db_name }}"
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-
-- name: Create us3 database
-  mysql_db:
-        name: "us3"
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-
-- name: Create us3_notice database
-  mysql_db:
-        name: us3_notice
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-
-# AUCSOL database... tables created by import from sqldump
-- name: Create US_References database
-  mysql_db:
-        name: US_References
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-  when: NO_LIMS | default(false) | bool
-
-# AUCSOL database... tables created by import from sqldump
-- name: Create us3_register database
-  mysql_db:
-        name: us3_register
-        state: present
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-  when: NO_LIMS | default(false) | bool
-
-#start table creation process
-
-- name: Inject tables for us3_notice
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: us3_notice
-        state: import
-        login_host: localhost
-        target: "{{ user_home }}/us3/lims/database/sql/us3_notice/us3_notice.sql"
-  when: first_install
-
-# newus3: us3_sql owns its schema, cloned at the release's ref by config-lims-us3-user
-- name: Inject the newus3 schema into newus3
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: newus3
-        state: import
-        target: "{{ user_home }}/us3/lims/database/sql/newus3/newus3.sql"
-  when: first_install
-
-# Every first install gets the column, as its newinst checks it; an existing host gets it from 4.3.0.
-- name: Ensure newus3.people has the account_enabled column
-  ansible.builtin.command:
-    cmd: >-
-      mysql -u root -p'{{ root_db_pass }}' -e
-      "ALTER TABLE {{ us3_db_name }}.people ADD COLUMN IF NOT EXISTS account_enabled TINYINT(1) UNSIGNED NOT NULL DEFAULT 1"
-  changed_when: false
-  when: first_install or not lims_pre_430 | default(false) | bool
-
-# gfac: us3_sql owns its schema, cloned at the release's ref by config-lims-us3-user
-- name: Inject the gfac schema into gfac
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: gfac
-        state: import
-        target: "{{ user_home }}/us3/lims/database/sql/gfac/gfac.sql"
-  when: first_install
-
-  # insert default admins for newus3_db
-- name: Create a temp people sql file for dumping admins to newus3 database
-  template:
-          src: new_people_inject.sql.j2
-          dest: /tmp/new_people_inject.sql
-  when: first_install
-
-- name: Inject the temp people sql file
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: newus3
-        state: import
-        target: /tmp/new_people_inject.sql
-  when: first_install
-
-- name: Clean up tmp people sql file
-  file :
-        path: /tmp/new_people_inject.sql
-        state: absent
-  when: first_install
-
-# uslims3_global: us3_sql owns its schema
-- name: Inject the uslims3_global schema into uslims3_global
-  mysql_db:
-        login_unix_socket: /var/lib/mysql/mysql.sock
-        login_user: root
-        login_password: "{{ root_db_pass }}"
-        name: uslims3_global
-        state: import
-        target: "{{ user_home }}/us3/lims/database/sql/uslims3_global/global.sql"
-  when: first_install
-
-# Ansible's mysql_db does not support a "chdir" option, so need to use the shell
-#- name: Populate us3 tables
-#  mysql_db:
-#        chdir: "{{ user_home }}/us3/lims/database/sql"
-#        login_unix_socket: /var/lib/mysql/mysql.sock
-#        login_user: root
-#        login_password: "{{ root_db_pass }}"
-#        name: us3
-#        state: import
-#        target: 
-#  when: first_install
-
-- name: Create us3 db
-  mysql_db:
+- name: Ensure the server databases exist
+  ansible.mysql.mysql_db:
+    name: "{{ item }}"
+    state: present
     login_unix_socket: /var/lib/mysql/mysql.sock
     login_user: root
     login_password: "{{ root_db_pass }}"
-    name: us3
-    state: present
-  when: first_install
+    config_file: ""
+  loop: >-
+    {{ [us3_db_name, gbl_db_name, 'us3', 'us3_notice']
+       + (['uslims3_global'] if first_install | bool else [])
+       + (['US_References', 'us3_register'] if NO_LIMS | default(false) | bool else []) }}
+  no_log: true
 
-- name: Populate us3 tables
-  shell:
-    chdir: "{{ user_home }}/us3/lims/database/sql"
-    cmd: mysql -u root -p'{{ root_db_pass }}' us3 < {{ user_home }}/us3/lims/database/sql/us3.sql
-  when: first_install
+# us3.sql uses relative SOURCE paths. The client must run in the SQL tree.
+# The private directory also protects the rendered administrator seed on errors.
+- name: Import release schemas only on a confirmed fresh database
+  when: first_install | bool and not ansible_check_mode
+  vars:
+    lims_sql_dir: "{{ user_home | default('/home') }}/us3/lims/database/sql"
+  block:
+    - name: Allocate a private directory for the import
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: lims-import-
+      register: lims_import_dir
+
+    - name: Supply the client password outside the command line
+      ansible.builtin.copy:
+        dest: "{{ lims_import_dir.path }}/client.cnf"
+        mode: "0600"
+        content: |
+          [client]
+          user=root
+          socket=/var/lib/mysql/mysql.sock
+          password={{ root_db_pass | to_json(ensure_ascii=false) }}
+      no_log: true
+      diff: false
+
+    - name: Render the initial administrator records
+      ansible.builtin.template:
+        src: new_people_inject.sql.j2
+        dest: "{{ lims_import_dir.path }}/people.sql"
+        mode: "0600"
+      no_log: true
+      diff: false
+
+    # A failed import must stop the sequence before dependent schemas run.
+    - name: Load release schemas and initial administrators in order
+      ansible.builtin.shell:
+        chdir: "{{ lims_sql_dir }}"
+        cmd: |
+          set -e
+          client={{ (lims_import_dir.path ~ '/client.cnf') | quote }}
+          mysql --defaults-file="$client" us3_notice < us3_notice/us3_notice.sql
+          mysql --defaults-file="$client" newus3 < newus3/newus3.sql
+          mysql --defaults-file="$client" gfac < gfac/gfac.sql
+          mysql --defaults-file="$client" newus3 < {{ (lims_import_dir.path ~ '/people.sql') | quote }}
+          mysql --defaults-file="$client" uslims3_global < uslims3_global/global.sql
+          mysql --defaults-file="$client" us3 < us3.sql
+      changed_when: true
+      no_log: true
+  always:
+    - name: Remove the private client file and administrator seed
+      ansible.builtin.file:
+        path: "{{ lims_import_dir.path }}"
+        state: absent
+      when: lims_import_dir.path is defined
+
+# Fresh installs and 4.3.0 onward require this column. Leave older sites alone.
+- name: Ensure account activation support on applicable installations
+  when: first_install | bool or not lims_pre_430 | default(false) | bool
+  module_defaults:
+    ansible.mysql.mysql_query:
+      login_unix_socket: /var/lib/mysql/mysql.sock
+      login_user: root
+      login_password: "{{ root_db_pass }}"
+      config_file: ""
+  no_log: true
+  block:
+    - name: Check whether the account activation column exists
+      ansible.mysql.mysql_query:
+        query: >-
+          SELECT COUNT(*) AS present FROM information_schema.columns
+          WHERE table_schema='newus3' AND table_name='people' AND column_name='account_enabled'
+      register: lims_account_column
+      changed_when: false
+      check_mode: false
+
+    - name: Add the account activation column once
+      ansible.mysql.mysql_query:
+        query: ALTER TABLE newus3.people ADD COLUMN IF NOT EXISTS account_enabled TINYINT(1) UNSIGNED NOT NULL DEFAULT 1
+      when: lims_account_column.query_result[0][0].present | int == 0

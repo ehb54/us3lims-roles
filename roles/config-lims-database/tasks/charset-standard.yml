@@ -6,7 +6,7 @@
     cmd: grep -q "^ALTER DATABASE CHARACTER SET utf8mb4" "{{ user_home }}/us3/lims/database/sql/us3.sql"
   register: sql_sets_standard
   changed_when: false
-  failed_when: false
+  failed_when: sql_sets_standard.rc not in [0, 1]
   check_mode: false
 
 - name: Set the server's default character set and collation to the standard

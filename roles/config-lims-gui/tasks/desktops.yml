@@ -4,25 +4,25 @@
 # and update-users-dotlocal (qt upgrade, to refresh skel before copying to users).
 
 - name: Create a directory /etc/skel/.local/share/applications
-  file:
+  ansible.builtin.file:
     path: /etc/skel/.local/share/applications
     state: directory
-    mode: '0755'
+    mode: "0755"
 
-- name: install ultrascan & us_somo desktop icons
-  template:
+- name: Install ultrascan & us_somo desktop icons
+  ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: /etc/skel/.local/share/applications/{{ item }}
-    mode: '0755'
+    mode: "0755"
   with_items:
     - ultrascan.desktop
     - us_somo.desktop
 
-- name: install icons for commericial
-  template:
+- name: Install icons for commericial
+  ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: /etc/skel/.local/share/applications/{{ item }}
-    mode: '0755'
+    mode: "0755"
   with_items:
     - us_comproject.desktop
   when: install_commercial|default(false)

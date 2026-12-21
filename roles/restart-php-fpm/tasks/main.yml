@@ -8,7 +8,10 @@
 # began the install), so it is restarted.
 
 - name: Find php-fpm or httpd running on configuration written after it started
+  args:
+    executable: /bin/bash
   ansible.builtin.shell: |
+    set -o pipefail
     stale() {
       unit=$1; shift
       systemctl is-active --quiet "$unit" || return 1
@@ -22,14 +25,14 @@
   register: lims_stale_services
   changed_when: false
 
-- name: ensure php-fpm is running and enabled
-  service:
-       name: php-fpm
-       enabled: yes
-       state: "{{ 'restarted' if 'php-fpm' in lims_stale_services.stdout_lines else 'started' }}"
+- name: Ensure php-fpm is running and enabled
+  ansible.builtin.service:
+    name: php-fpm
+    enabled: true
+    state: "{{ 'restarted' if 'php-fpm' in lims_stale_services.stdout_lines else 'started' }}"
 
-- name: ensure httpd is running and enabled
-  service:
-       name: httpd
-       enabled: yes
-       state: "{{ 'restarted' if 'httpd' in lims_stale_services.stdout_lines else 'started' }}"
+- name: Ensure httpd is running and enabled
+  ansible.builtin.service:
+    name: httpd
+    enabled: true
+    state: "{{ 'restarted' if 'httpd' in lims_stale_services.stdout_lines else 'started' }}"

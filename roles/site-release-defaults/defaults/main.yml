@@ -28,14 +28,9 @@ install_commercial: true
 comp_opt: "-march=native"
 innodb_buffer_pool_size: "2G"
 
-submit_localonly: true
-
-us3_db_pass: "foobar-demo"
-root_db_pass: "foobar-super"
-admins_db_pass: "foobar-admin"
-gbl_db_pass: "foobar-global"
-us3php_db_pass: "foobar-php"
-limsadmin_db_pass: "foobar-iam-admin"
+# A one-run list of existing databases whose users should receive the active clusters.
+lims_update_people_databases: []
+submit_localonly: "{{ not (submit_remoteonly | default(false) | bool or submit_localandremote | default(false) | bool) }}"
 
 lims_server_admin_email: "example@email.org"
 cron_admin: "example@email.org" # root@localhost
@@ -52,8 +47,6 @@ lims_server_organization: "Ultrascan Example LIMS"
 # Mail, tunnel, hostname and certificates
 postfix_relay_smtp_host: smtp.gmail.com
 postfix_relay_smtp_port: 587
-postfix_relay_smtp_user: us.etc.tests@gmail.com
-postfix_relay_smtp_password: put_app_password_here
 
 rtunnel_user: "ultrascan"
 rtunnel_ip: "secure.aucsolutions.com"

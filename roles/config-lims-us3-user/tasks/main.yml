@@ -89,13 +89,6 @@
     release_gate_branch: "{{ gridctl_branch }}"
     release_gate_repo: "https://github.com/ehb54/us3lims_gridctl.git"
 
-- name: Change permissions in gridctl
-  ansible.builtin.file:
-    path: "{{ user_home }}/us3/lims/bin"
-    state: directory
-    recurse: true
-  changed_when: false
-
 ## gridctl owns listen-config.php's layout; only this site's values are set here.
 ##
 ## dbutils' uslims_upgrade.php migrates a pre-4.3.0 listen-config.php to its
@@ -157,12 +150,17 @@
   notify: restart us3-listen
 
 - name: Set us3 ownership of us3/lims/bin
-  ansible.builtin.command:
-    chdir: "{{ user_home }}/us3/lims/bin"
-    cmd: chown -R us3:us3 .
+  ansible.builtin.file:
+    path: "{{ user_home }}/us3/lims/bin"
+    state: directory
+    follow: false
+    recurse: true
+    owner: us3
+    group: us3
 
 - name: Create us3/etc
   ansible.builtin.file:
+    mode: "0755"
     path: "{{ user_home }}/us3/lims/etc"
     state: directory
     owner: us3

@@ -7,7 +7,8 @@
 # us3-listen is stopped through systemd, so the unit is inactive and resume.yml or
 # this role's main tasks start it again. A raw "php services.php stop" left the oneshot unit
 # reported active, and "state: started" then never started the daemons.
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
@@ -67,7 +68,7 @@
   ansible.builtin.command: "php uslims_jobs.php {{ '--busy' if lims_idle_has_busy.rc | default(1) == 0 else '--running' }}"
   args:
     chdir: "{{ user_home }}/us3/lims/database/utils"
-  become: yes
+  become: true
   become_user: us3
   register: lims_idle_jobs
   changed_when: false
@@ -109,6 +110,7 @@
 # resume.yml removes.
 - name: Install the current us3-listen unit before stopping it
   ansible.builtin.template:
+    mode: "0644"
     src: "{{ 'us3-listen-4.2.0.service.j2' if lims_pre_430 | default(false) | bool else 'us3-listen.service.j2' }}"
     dest: /etc/systemd/system/us3-listen.service
   register: lims_idle_unit
@@ -123,6 +125,7 @@
 # (ultrascan-tickets#1466). A host that has the unit is left to the task above.
 - name: Install the us3-listen unit on a host that has none yet (a fresh install), without enabling or starting it
   ansible.builtin.template:
+    mode: "0644"
     src: "{{ 'us3-listen-4.2.0.service.j2' if lims_pre_430 | default(false) | bool else 'us3-listen.service.j2' }}"
     dest: /etc/systemd/system/us3-listen.service
   register: lims_idle_new_unit
@@ -145,7 +148,7 @@
   ansible.builtin.file:
     path: /run/systemd/system/us3-listen.service.d
     state: directory
-    mode: '0755'
+    mode: "0755"
   when:
     - not lims_host_busy | bool
     - lims_idle_keep_unit | default(false) | bool
@@ -155,7 +158,7 @@
   ansible.builtin.copy:
     dest: /run/systemd/system/us3-listen.service.d/zz-lims-idle.conf
     content: "[Service]\nKillMode=process\n"
-    mode: '0644'
+    mode: "0644"
   register: lims_idle_dropin
   when:
     - not lims_host_busy | bool
@@ -164,14 +167,15 @@
 
 - name: Reload systemd for the new unit
   ansible.builtin.systemd:
-    daemon_reload: yes
+    daemon_reload: true
   when: lims_idle_unit is changed or lims_idle_new_unit is changed or lims_idle_dropin is changed
 
 - name: Check whether us3-listen is active
-  ansible.builtin.command: systemctl is-active us3-listen
+  # Preserve the exact active state for recovery, including a missing unit.
+  ansible.builtin.command: systemctl is-active us3-listen # noqa: command-instead-of-module
   register: lims_idle_listen_active
   changed_when: false
-  failed_when: false
+  failed_when: lims_idle_listen_active.rc not in [0, 3, 4]
   when: not lims_host_busy | bool
 
 # ExecStop is "php services.php stop" as us3, the graceful shutdown

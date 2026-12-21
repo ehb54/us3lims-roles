@@ -1,46 +1,43 @@
 ---
 # tasks file for install-xrdp
 
-- name: install xrdp
-  dnf:
-      name: xrdp
-      update_cache: yes
+- name: Install xrdp
+  ansible.builtin.dnf:
+    name: xrdp
+    update_cache: true
 
-- name: config xrdp X11 display offset
-  lineinfile:
-      path: /etc/xrdp/sesman.ini
-      regexp: "^X11DisplayOffset="
-      line: X11DisplayOffset=100
+- name: Config xrdp X11 display offset
+  ansible.builtin.lineinfile:
+    path: /etc/xrdp/sesman.ini
+    regexp: "^X11DisplayOffset="
+    line: X11DisplayOffset=100
   notify: restart xrdp-sesman
 
-- name: config xrdp X11 MaxDisplayNumber
-  lineinfile:
-      path: /etc/xrdp/sesman.ini
-      regexp: "^#?MaxDisplayNumber="
-      line: "MaxDisplayNumber=150"
+- name: Config xrdp X11 MaxDisplayNumber
+  ansible.builtin.lineinfile:
+    path: /etc/xrdp/sesman.ini
+    regexp: "^#?MaxDisplayNumber="
+    line: "MaxDisplayNumber=150"
   notify: restart xrdp-sesman
 
-- name: config xrdp listen to 0.0.0.0
-  lineinfile:
-      path: /etc/xrdp/sesman.ini
-      regexp: "^ListenAddress="
-      line: ListenAddress=0.0.0.0
+- name: Config xrdp listen to 0.0.0.0
+  ansible.builtin.lineinfile:
+    path: /etc/xrdp/sesman.ini
+    regexp: "^ListenAddress="
+    line: ListenAddress=0.0.0.0
 
-- name: add xrdp (3389) to firewall
-  firewalld:
-      zone: public
-      port: 3389/tcp
-      permanent: true
-      state: enabled
+- name: Add xrdp (3389) to firewall
+  ansible.posix.firewalld:
+    zone: public
+    port: 3389/tcp
+    permanent: true
+    immediate: true
+    state: enabled
 
 - name: Enable xrdp
-  service:
-    name : '{{ item }}'
-    enabled: yes
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
     state: started
   with_items:
     - xrdp
-
-- name: reload firewall
-  ansible.builtin.shell:
-    cmd: firewall-cmd --reload

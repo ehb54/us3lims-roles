@@ -47,7 +47,7 @@
     dest: "{{ www_common }}/global_config.php"
     owner: us3
     group: us3
-    mode: '0644'
+    mode: "0644"
   when: not global_config_existed_already.stat.exists
 
 ## The template (4.3.0 and later) sets $single_tenant_deployment = false, a shared host, and
@@ -60,7 +60,7 @@
 - name: Set $single_tenant_deployment in global_config.php (fresh install of 4.3.0 or later only)
   ansible.builtin.replace:
     path: "{{ www_common }}/global_config.php"
-    regexp: '^\$single_tenant_deployment\s*=\s*(true|false)\s*;'
+    regexp: "^\\$single_tenant_deployment\\s*=\\s*(true|false)\\s*;"
     replace: "$single_tenant_deployment = {{ 'true' if lims_single_tenant_deployment | default(true) | bool else 'false' }};"
   when:
     - not global_config_existed_already.stat.exists
@@ -107,6 +107,9 @@
 
 - name: Template webinfo config
   ansible.builtin.template:
+    mode: "0640"
+    owner: us3
+    group: "{{ www_user }}"
     src: "webinfo-config.php.j2"
     dest: "{{ www_uslims }}/config.php"
 
@@ -133,6 +136,9 @@
 
 - name: Template newinst config
   ansible.builtin.template:
+    mode: "0640"
+    owner: us3
+    group: "{{ www_user }}"
     src: "newinst-config.php.j2"
     dest: "{{ www_newlims }}/config.php"
 
@@ -140,7 +146,7 @@
   ansible.builtin.copy:
     src: "cluster_config.php.localonly"
     dest: "{{ www_newlims }}/cluster_config.php"
-    mode: '0644'
+    mode: "0644"
     owner: "us3"
   when: submit_localonly | default(false) | bool
 
@@ -148,7 +154,7 @@
   ansible.builtin.copy:
     src: "cluster_config.php.remoteonly"
     dest: "{{ www_newlims }}/cluster_config.php"
-    mode: '0644'
+    mode: "0644"
     owner: "us3"
   when: submit_remoteonly | default(false) | bool
 
@@ -156,7 +162,7 @@
   ansible.builtin.copy:
     src: "cluster_config.php.localandremote"
     dest: "{{ www_newlims }}/cluster_config.php"
-    mode: '0644'
+    mode: "0644"
     owner: "us3"
   when: submit_localandremote | default(false) | bool
 
@@ -164,7 +170,7 @@
   ansible.builtin.file:
     path: "{{ www_uslims3_data }}"
     state: directory
-    mode: '0755'
+    mode: "0755"
     owner: "us3"
     group: "{{ www_user }}"
 

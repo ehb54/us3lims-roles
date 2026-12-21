@@ -10,7 +10,7 @@
         state: directory
         owner: root
         group: root
-        mode: '0755'
+        mode: "0755"
 
     - name: Configure only the service priority
       ansible.builtin.copy:
@@ -20,7 +20,7 @@
           Nice={{ lims_service_priority_nice }}
         owner: root
         group: root
-        mode: '0644'
+        mode: "0644"
       register: lims_service_priority_file
 
     - name: Read the priority systemd has loaded

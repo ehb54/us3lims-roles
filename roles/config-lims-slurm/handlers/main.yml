@@ -1,14 +1,14 @@
 ---
 - name: restart munge
-  service:
-        name: munge
-        state: restarted
+  ansible.builtin.service:
+    name: munge
+    state: restarted
 - name: restart slurmctld
-  service:
-        name: slurmctld
-        state: restarted
+  ansible.builtin.service:
+    name: slurmctld
+    state: restarted
 
 - name: restart slurmd
-  service:
-        name: slurmd
-        state: restarted
+  ansible.builtin.service:
+    name: slurmd
+    state: restarted

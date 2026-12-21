@@ -113,14 +113,14 @@
 - name: Configure local Slurm jobs with the validated MPI environment
   ansible.builtin.blockinfile:
     path: "{{ www_common }}/global_config.php"
-    marker: '// {mark} ANSIBLE LOCAL MPI RUNTIME'
+    marker: "// {mark} ANSIBLE LOCAL MPI RUNTIME"
     block: |
       $default_local_cluster = {{ lims_local_cluster | to_json }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppn'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['ppbj'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['maxproc'] = {{ slurm_cores | int }};
       $cluster_details[{{ lims_local_cluster | to_json }}]['env_script_lines'] = {{ ((lims_mpi_environment | trim) ~ (lims_mpich_launcher if lims_selected_mpi.implementation == 'mpich' else '')) | to_json }};
-    validate: '/usr/bin/php -l %s'
+    validate: "/usr/bin/php -l %s"
   when: >-
     (not NO_LIMS | default(false) | bool)
     and global_config_existed_already is defined

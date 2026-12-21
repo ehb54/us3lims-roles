@@ -44,11 +44,18 @@
         tasks_from: compatibility
       tags: [always, compatibility]
 
+    - name: Check deployment inputs before reserving the server
+      ansible.builtin.import_role:
+        name: site-release-defaults
+        tasks_from: validate.yml
+      tags: [site-inputs]
+
     - name: Validate site administrator inputs before provisioning
       ansible.builtin.import_role:
         name: config-lims-admin
         tasks_from: validate.yml
       when: lims_site_install | default(false) | bool or lims_admin_public_keys is defined
+      tags: [site-inputs]
 
     - name: Choose the platform web account unless inventory supplies it
       ansible.builtin.set_fact:
@@ -77,7 +84,7 @@
       changed_when: false
       when:
         - not ansible_check_mode
-        - ansible_run_tags | difference(['compatibility', 'hostname-check']) | length > 0
+        - ansible_run_tags | difference(['compatibility', 'hostname-check', 'site-inputs']) | length > 0
       register: lims_install_lock
       tags: [always]
 
@@ -120,7 +127,8 @@
           ansible.posix.selinux:
             state: disabled
 
-        - name: Update system
+        # This installer intentionally updates all EL packages before the build.
+        - name: Update system  # noqa: package-latest
           ansible.builtin.yum:
             name: "*"
             state: latest
@@ -233,6 +241,18 @@
         - name: Install the Demo instance
           ansible.builtin.import_role:
             name: install-demo-dbinst
+        - name: Apply site cluster choices to explicitly requested existing instances
+          ansible.builtin.include_role:
+            name: config-lims-lims
+            tasks_from: cluster-authorizations.yml
+          vars:
+            lims_cluster_targets: >-
+              {{ lims_update_people_databases
+                 | difference([] if demo_in_place | default(true) | bool else ['uslims3_Demo']) }}
+          when:
+            - not NO_LIMS | default(false) | bool
+            - lims_cluster_targets | length > 0
+
         - name: Start LIMS services after the last dbutils call
           ansible.builtin.import_role:
             name: start-lims-services

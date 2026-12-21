@@ -18,7 +18,7 @@ If not already installed, [install ansible.]( https://docs.ansible.com/ansible/l
 ### Get other requirements 
 
 There are a couple of ansible roles used developed by [geerlingguy](https://galaxy.ansible.com/geerlingguy) that we use. 
-Several roles also use modules that are no longer part of ansible-core, from the `ansible.posix`, `community.mysql` and `community.crypto` collections.
+Several roles also use modules that are no longer part of ansible-core, from the `ansible.posix`, `ansible.mysql`, `community.general` and `community.crypto` collections. Refresh these dependencies before using the refactored roles.
 
 Run ansible-galaxy on the requirements.yml file to obtain the roles and collections. 
 
@@ -96,6 +96,28 @@ controller regression suite with synthetic facts and no target, use
 
 ### Required server settings
 
+Both entry points need the six database passwords below and the mail relay
+credentials `postfix_relay_smtp_user` and `postfix_relay_smtp_password`.
+Store them in an Ansible Vault file outside this checkout. Empty values,
+example passwords and line breaks are refused. The existing INI and PHP
+formats require database passwords without quotes or backslashes.
+Supply a numeric `rtunnel_service_port` or set `rtunnel_service_enabled: false`
+and `rtunnel_service_state: stopped`. SSH accepts a new tunnel host on first
+contact and refuses changed keys. Provision the known host key in advance
+when first contact must also be verified.
+
+Check the release, credentials, administrator mapping and deployment settings
+without provisioning. Use the same inventory and vault for the installation.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --check --tags site-inputs \
+  --ask-vault-pass -e @/secure/site.yml -e lims_operation=install
+```
+
+This checks the input format. It does not authenticate to the relay or database.
+On existing systems, dbutils retains its current `db_config.php`. Coordinate
+password rotation with that file and any other clients.
+
 `us3_db_pass` - database password for newus3 user
 
 `root_db_pass` - database password for root mysql user 
@@ -115,6 +137,30 @@ controller regression suite with synthetic facts and no target, use
 `ipaddr_int` - The internal IP address of the host
  
 `cron_admin` - MAILTO cron admin needs to be defined. 
+
+### Apply cluster defaults to existing people
+
+Choose one submission profile. The default is `submit_localonly`. Set
+`submit_remoteonly` or `submit_localandremote` for a different site profile.
+Gridctl reads the instance's own `cluster_config.php` when present. Otherwise
+it reads the site template in `uslims3_newlims`. The active entries determine
+the authorized cluster set. Review instance overrides before applying a profile.
+
+A new Demo import initializes all users. Routine reruns preserve individual
+assignments. To replace all existing assignments and the default for future
+users, add this **one-run** extra variable to the server command, substituting
+the intended databases.
+
+```sh
+-e '{"lims_update_people_databases":["uslims3_Lab","uslims3_Core"]}'
+```
+
+The default list is empty. Use full database names, including `uslims3_Demo`
+if needed. The installer checks that all named targets have metadata and a
+people authorization column before starting the requested updates. Gridctl
+runs `set_cluster_authorizations.php <database> updatepeople` per target.
+A failure cannot roll back earlier updates. Save current assignments before
+running this option. Leaving the list in inventory reapplies it on every run.
 
 ### Optional variables:
 
@@ -198,7 +244,7 @@ Inventory overrides these defaults, including component pins and service
 settings. Check for old inventory values previously masked by play vars.
 Keep using the inventory names `admin_email`, `org_name`, `self_signed`
 and `slurm_md5` for overrides. The `lims_server_*` values supply server
-fallbacks to roles that also run on their own. Replace the example passwords,
+fallbacks to roles that also run on their own. Supply credentials and replace the example
 addresses and site settings using an encrypted extra-vars file. Keep that file outside
 the repository. Put the administrator mapping, release pair and Qt versions
 in the same file. Include the inventory group `lims_servers`.
@@ -239,6 +285,34 @@ abandoned empty lock directory with `rmdir /run/lims-install.lock`.
 Resume with the legacy entry point at the same release. A single snapshot
 can be restored automatically. Reconcile multiple snapshots manually before
 retrying. Verify the listener against its prior state after a lost connection.
+
+## Installer quality checks
+
+Run the same checks as the Installer quality workflow from the repository root
+in a Python 3.12 virtual environment.
+
+```sh
+python -m pip install ansible-core==2.16.14 ansible-lint==24.12.2 ansible-compat==26.6.0
+ansible-galaxy collection install -r requirements.yml
+python scripts/quality.py
+```
+
+The workflow checks syntax on both server entry points and the MPICH play,
+runs controller regressions, then follows role calls to lint production tasks
+and handlers. The selected rules cover error handling, permissions, change
+reporting, module names and command use. Run `ansible-lint --offline` for the
+wider repository report, including old examples, Molecule files and formatting.
+These checks do not qualify a build or a fresh host installation.
+
+### Retirement review
+
+| Component | Decision |
+| --- | --- |
+| `initial-lims-deploy`, `config-lims-packages`, `config-lims-scigap`, `update-lims-configs`, `build-qt-test` | Candidates for retirement. No active calls from other tracked playbooks or roles were found. Confirm external use before deletion. |
+| `install-reverse-tunnel` | The production play uses `install-reverse-tunnel-service`. Check hosts still using the rc.local launcher before removal. |
+| `add-demo-dbinst` | Review external standalone imports before retiring this older path. The installer uses `install-demo-dbinst`. |
+| `applyrole-playbook.yml` | Site-specific fail2ban invocation. Confirm its operator still needs it. |
+| `email-playbook.yml`, `getconfigs-playbook.yml`, cluster and upgrade plays | Retain as separate operational entry points. Absence from server setup is expected. |
 
 ## Related Projects
 

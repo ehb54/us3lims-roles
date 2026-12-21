@@ -1,2 +1,4 @@
 ---
-# handlers file for config-user-gui
+- name: Refresh GNOME defaults
+  ansible.builtin.command: dconf update
+  changed_when: true

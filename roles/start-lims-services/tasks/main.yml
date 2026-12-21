@@ -14,15 +14,17 @@
 # calls uslims_upgrade.php), so the host stays idle until nothing more
 # needs it to be. See UPGRADE-AND-INSTALL-MODEL.md.
 
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
 - name: Include cron related tasks
-  import_tasks: cron-tasks.yml
+  ansible.builtin.import_tasks: cron-tasks.yml
 
 - name: Copy over us3-listen.service
-  template:
+  ansible.builtin.template:
+    mode: "0644"
     src: "{{ 'us3-listen-4.2.0.service.j2' if lims_pre_430 | default(false) | bool else 'us3-listen.service.j2' }}"
     dest: /etc/systemd/system/us3-listen.service
   notify:
@@ -30,13 +32,13 @@
     - restart us3-listen
 
 - name: Reload systemd daemon
-  systemd:
-    daemon_reload: yes
+  ansible.builtin.systemd:
+    daemon_reload: true
 
 - name: Make sure us3-listen is enabled and running (never restarts an already-running service -- see the "restart us3-listen" handler for that)
-  service:
+  ansible.builtin.service:
     name: us3-listen
-    enabled: yes
+    enabled: true
     state: started
 
 ## Main's play starts us3-listen before PHP's mysql extension and .us3lims.ini exist, and those daemons keep
@@ -45,8 +47,11 @@
 - name: Find gridctl daemons started before PHP's mysql extension or the LIMS configuration
   become: true
   become_user: us3
+  args:
+    executable: /bin/bash
   ansible.builtin.shell: |
-    pids=$(php {{ user_home }}/us3/lims/bin/services.php status | awk '$3 == "running" { print $2 }')
+    set -o pipefail
+    pids=$(php {{ user_home | quote }}/us3/lims/bin/services.php status | awk '$3 == "running" { print $2 }') || exit 1
     [ -n "$pids" ] || exit 0
     boot=$(awk '/^btime/ { print $2 }' /proc/stat); hz=$(getconf CLK_TCK)
     started=$(for p in $pids; do t=$(sed 's/.*) //' /proc/$p/stat 2>/dev/null | awk '{ print $20 }') && [ -n "$t" ] && echo $((boot + t / hz)); done | sort -n | head -1)
@@ -82,12 +87,17 @@
 - name: Start manage-us3-pipe if it is not running
   become: true
   become_user: us3
-  ansible.builtin.shell: >-
-    php {{ user_home }}/us3/lims/bin/services.php status | grep -Eq '^manage +[0-9]+ +running$' && echo running ||
-    setsid -f nohup php {{ user_home }}/us3/lims/bin/manage-us3-pipe.php
-    >> {{ user_home }}/us3/lims/etc/manage.log 2>&1 < /dev/null
+  args:
+    executable: /bin/bash
+  ansible.builtin.shell: |
+    set -o pipefail
+    status=$(php {{ user_home | quote }}/us3/lims/bin/services.php status) || exit 1
+    if ! grep -Eq '^manage +[0-9]+ +running$' <<< "$status"; then
+      setsid -f nohup php {{ user_home | quote }}/us3/lims/bin/manage-us3-pipe.php >> {{ user_home | quote }}/us3/lims/etc/manage.log 2>&1 < /dev/null || exit 1
+      echo started
+    fi
   register: lims_manage_start
-  changed_when: false
+  changed_when: lims_manage_start.stdout == 'started'
 
 ## In a later task, after the sessions that started them have ended.
 - name: Read the gridctl daemons

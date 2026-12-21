@@ -11,7 +11,7 @@
     state: directory
     owner: us3
     group: "{{ www_user }}"
-    mode: '0750'
+    mode: "0750"
 
 ## 2750, not group-writable: overlays are PHP the us3 daemons include, so a
 ## web-writable directory would let the web tier replace them. The setgid
@@ -23,7 +23,7 @@
     state: directory
     owner: us3
     group: "{{ www_user }}"
-    mode: '2750'
+    mode: "2750"
 
 ## enable_GMP/enable_PAM ship
 ## false in this role's own defaults, with its own comment admitting there
@@ -44,6 +44,6 @@
     dest: "{{ dbinst_config_root }}/dbinst-base.v1.php"
     owner: us3
     group: "{{ www_user }}"
-    mode: '0640'
-    validate: '/usr/bin/php -l %s'
+    mode: "0640"
+    validate: "/usr/bin/php -l %s"
   when: not dbinst_base_exists.stat.exists

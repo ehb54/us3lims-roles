@@ -41,7 +41,7 @@
       ansible.builtin.replace:
         path: /etc/crontab
         regexp: '^(?!\s*#)(.*\b(?:(?:{{ lims_maintenance_jobs | join("|") }})\.php|save-jobstats\.sh)\b.*)$'
-        replace: '#\1'
+        replace: "#\\1"
 
     - name: Idle the host immediately before applying changes
       ansible.builtin.include_role:

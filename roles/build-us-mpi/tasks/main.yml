@@ -1,78 +1,79 @@
 ---
 # tasks file for build-us-mpi
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
-- name: move old {{ us3_nodb_path }} if qt_force_rebuild is defined
-  command: mv {{ us3_nodb_path }} {{ us3_nodb_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
+- name: Move old {{ us3_nodb_path }} if qt_force_rebuild is defined
+  ansible.builtin.command: mv {{ us3_nodb_path }} {{ us3_nodb_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
   args:
     creates: "{{ us3_nodb_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}"
   when: qt_force_rebuild is defined
 
-- name: move old {{ us3_cluster_path }} if qt_force_rebuild is defined
-  command: mv {{ us3_cluster_path }} {{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
+- name: Move old {{ us3_cluster_path }} if qt_force_rebuild is defined
+  ansible.builtin.command: mv {{ us3_cluster_path }} {{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}
   args:
     creates: "{{ us3_cluster_path }}_qt_rebuild_backup_{{ ansible_date_time.epoch }}"
   when: qt_force_rebuild is defined
 
 - name: Install environment-modules, the gcc-toolset and mpich RedHat
-  yum:
+  ansible.builtin.yum:
     name:
       - environment-modules
       - "{{ 'gcc-toolset-' ~ us3_gcc_toolset_version if (ansible_facts['distribution_major_version'] | int) < 10 else 'gcc-c++' }}"
-#      - mpich
-#      - mpich-devel
+  #      - mpich
+  #      - mpich-devel
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install environment-modules and mpich Debian
-  yum:
+  ansible.builtin.yum:
     name:
       - environment-modules
       - mpich
   when: ansible_facts['os_family'] == "Debian"
-  
-- name: set mpich as default mpi module
+
+- name: Set mpich as default mpi module
   ansible.builtin.copy:
     src: mpidotversion
     dest: /usr/share/modulefiles/mpi/.version
-    mode: '0644'
+    mode: "0644"
 
 - name: Link /etc/modulefiles to /usr/share/modules/modulefiles for Debian
-  file: 
+  ansible.builtin.file:
     src: /usr/share/modules/modulefiles
     dest: /etc/modulefiles
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Create us-mpi modulefiles directory
-  file: 
+  ansible.builtin.file:
     path: /etc/modulefiles/ultrascan/
-    mode: '0755'
+    mode: "0755"
     state: directory
 
 - name: Copy over template files for ultrascan/mpi modulefiles
-  template: 
+  ansible.builtin.template:
     src: mpi.j2
     dest: /etc/modulefiles/ultrascan/mpi
-    mode: '0644'
+    mode: "0644"
 
 - name: Copy over template files for ultrascan/mpi-build modulefiles for Debian
-  template: 
+  ansible.builtin.template:
     src: mpi-build.j2
     dest: /etc/modulefiles/ultrascan/mpi-build
-    mode: '0644'
+    mode: "0644"
   when: not us3_gcc_toolset_modulefile
 
 - name: Copy over template files for ultrascan/mpi-build modulefiles for RedHat
-  template: 
+  ansible.builtin.template:
     src: mpi-build-gcc-toolset-9.j2
     dest: /etc/modulefiles/ultrascan/mpi-build
-    mode: '0644'
+    mode: "0644"
   when: us3_gcc_toolset_modulefile
 
 - name: Check if us-mpi already installed, using {{ us3_cluster_path }}/bin/us_mpi_analysis as a proxy
-  stat: 
+  ansible.builtin.stat:
     path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
   register: us_mpi_installed_details
 
@@ -109,7 +110,7 @@
 ## Makefiles and .qmake.stash files included, and the run fails if a tracked file goes missing.
 ## lib/ and programs/us_mpi_analysis keep their old outputs until they are relinked over.
 - name: List the tracked files already missing from us3-nodb, before its old objects are removed
-  ansible.builtin.command: git -c safe.directory={{ us3_nodb_path }} -C {{ us3_nodb_path }} ls-files --deleted  # noqa: command-instead-of-module
+  ansible.builtin.command: git -c safe.directory={{ us3_nodb_path }} -C {{ us3_nodb_path }} ls-files --deleted # noqa: command-instead-of-module
   register: us_mpi_os_upgrade_deleted_before
   changed_when: false
   become: true
@@ -144,13 +145,13 @@
   when: us_mpi_os_upgrade_rebuild | bool
 
 - name: Install, configure and compile us_mpi_analysis
-  become: yes
+  become: true
   become_user: us3
   block:
     ## What us_utils (NO_DB) links beyond Qt and MPI: -larchive, -lssl -lcrypto, -lz. build-qt/build-qt6 install
     ## these only when they build Qt, so with a Qt already in /opt us_utils failed (archive_entry.h).
     - name: Install the us_mpi_analysis build dependencies for RedHat
-      dnf:
+      ansible.builtin.dnf:
         name:
           - make
           - libarchive-devel
@@ -158,46 +159,48 @@
           - zlib-devel
         enablerepo: "{{ powertools | default(omit) }}"
         state: present
+      become: true
       become_user: root
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Git clone ultrascan3 repository
-      git:
-       repo: "{{ us3_repo }}"
-       version: "{{ us3_branch }}"
-       dest: "{{ us3_nodb_path }}"
-       update: "{{ not (us3_rebuild_in_place | bool) }}"   # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
+      ansible.builtin.git:
+        repo: "{{ us3_repo }}"
+        version: "{{ us3_branch }}"
+        dest: "{{ us3_nodb_path }}"
+        update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
 
     - name: Create {{ us3_cluster_path }} directories
-      file: 
+      ansible.builtin.file:
         path: "{{ us3_cluster_path }}/{{ item }}"
         owner: us3
-        mode: '0755'
+        mode: "0755"
         state: directory
       with_items:
-        - 
+        -
         - bin
         - lib
 
     - name: Copy over template files for building us-mpi
-      template: 
+      ansible.builtin.template:
         src: "{{ item.src | default(item.name) }}.j2"
         dest: "{{ us3_nodb_path }}/{{ item.name }}"
         mode: "{{ item.mode }}"
       with_items:
-        - { name: local.pri, mode: '0644' }
-        - { name: make-uma, src: "{{ 'make-uma-cmake' if (us3_build_system | default('qmake')) == 'cmake' else 'make-uma' }}", mode: '0755' }
+        - { name: local.pri, mode: "0644" }
+        - { name: make-uma, src: "{{ 'make-uma-cmake' if (us3_build_system | default('qmake')) == 'cmake' else 'make-uma' }}", mode: "0755" }
 
     - name: Clean up build.stdout, .stderr
-      file:
+      ansible.builtin.file:
         path: "{{ item }}"
         state: absent
       with_items:
         - "{{ us3_nodb_path }}/build.stdout"
         - "{{ us3_nodb_path }}/build.stderr"
 
-    - name: make us_mpi_analysis for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+    - name: Make us_mpi_analysis for RedHat using us3_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
+      changed_when: true
+      ansible.builtin.shell:
         chdir: "{{ us3_nodb_path }}"
         cmd: "{{ us3_gcc_enable }}gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr"
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
@@ -207,8 +210,9 @@
       failed_when: false
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
-    - name: make us_mpi_analysis for Debian
-      shell:
+    - name: Make us_mpi_analysis for Debian
+      changed_when: true
+      ansible.builtin.shell:
         chdir: "{{ us3_nodb_path }}"
         cmd: gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
@@ -220,7 +224,7 @@
     - name: Stop on make-uma errors
       ansible.builtin.include_tasks: make-uma-check.yml
 
-  when: us_mpi_installed_details.stat.exists == false or us_mpi_os_upgrade_rebuild | bool
+  when: not us_mpi_installed_details.stat.exists or us_mpi_os_upgrade_rebuild | bool
 
 - name: Check that the in-place rebuild left us_mpi_analysis on neither the old Qt nor the old MPI (in-place rebuild)
   ansible.builtin.shell: |
@@ -240,111 +244,113 @@
   when: us_mpi_os_upgrade_rebuild | bool
 
 - name: Check for {{ us3_nodb_path }}
-  stat:
+  ansible.builtin.stat:
     path: "{{ us3_nodb_path }}"
   register: us3_nodb_details
 
 # the block above is skipped when us_mpi_analysis exists, so rewrite these on every run
 # to keep later make-uma builds on the current qt_version / qwt_version
 - name: Keep make-uma and local.pri in step with qt_version and qwt_version
-  become: yes
+  become: true
   become_user: us3
-  template:
+  ansible.builtin.template:
     src: "{{ item.src | default(item.name) }}.j2"
     dest: "{{ us3_nodb_path }}/{{ item.name }}"
     mode: "{{ item.mode }}"
   with_items:
-    - { name: local.pri, mode: '0644' }
-    - { name: make-uma, src: "{{ 'make-uma-cmake' if (us3_build_system | default('qmake')) == 'cmake' else 'make-uma' }}", mode: '0755' }
+    - { name: local.pri, mode: "0644" }
+    - { name: make-uma, src: "{{ 'make-uma-cmake' if (us3_build_system | default('qmake')) == 'cmake' else 'make-uma' }}", mode: "0755" }
   when: us3_nodb_details.stat.exists
 
 - name: Test mpi
-  become: yes
+  become: true
   become_user: us3
   block:
-  - name: Empty {{ mpi_test_path }} directories
-    file: 
-      path: "{{ mpi_test_path }}/{{ item }}"
-      state: absent
-    with_items:
-      - mpi
-      - slurm
-      - analysis
+    - name: Empty {{ mpi_test_path }} directories
+      ansible.builtin.file:
+        path: "{{ mpi_test_path }}/{{ item }}"
+        state: absent
+      with_items:
+        - mpi
+        - slurm
+        - analysis
 
-  - name: Create {{ mpi_test_path }} directories
-    file: 
-      path: "{{ mpi_test_path }}/{{ item }}"
-      owner: us3
-      mode: '0755'
-      state: directory
-    with_items:
-      - 
-      - mpi
-      - slurm
-      - analysis
-        
-  - name: Copy over template files for mpi tests
-    template: 
-      src: "{{ item.src | default(item.name) }}.j2"
-      dest: "{{ mpi_test_path }}/{{ item.subdir }}/{{ item.name }}"
-      mode: '0755'
-    with_items:
-      - { name: testmpi.sh, subdir: mpi }
-      - { name: testslurm.sh, subdir: slurm }
-      - { name: testanalysis.sh, subdir: analysis }
+    - name: Create {{ mpi_test_path }} directories
+      ansible.builtin.file:
+        path: "{{ mpi_test_path }}/{{ item }}"
+        owner: us3
+        mode: "0755"
+        state: directory
+      with_items:
+        -
+        - mpi
+        - slurm
+        - analysis
 
-  - name: Copy over non-template files for mpi tests
-    copy: 
-      src: "{{ item.name }}"
-      dest: "{{ mpi_test_path }}/{{ item.subdir }}/{{ item.name }}"
-      mode: '0644'
-    with_items:
-      - { name: hpcinput-localhost-uslims3_test-00001.tar.xz, subdir: analysis }
+    - name: Copy over template files for mpi tests
+      ansible.builtin.template:
+        src: "{{ item.src | default(item.name) }}.j2"
+        dest: "{{ mpi_test_path }}/{{ item.subdir }}/{{ item.name }}"
+        mode: "0755"
+      with_items:
+        - { name: testmpi.sh, subdir: mpi }
+        - { name: testslurm.sh, subdir: slurm }
+        - { name: testanalysis.sh, subdir: analysis }
 
-  - name: Run mpi tests
-    shell:
-      chdir: "{{ mpi_test_path }}/{{ item.subdir }}"
-      cmd: "{{ item.cmd }} > test.stdout 2> test.stderr"
-    with_items:
-      - { subdir: mpi, cmd: ./testmpi.sh }
-      - { subdir: slurm, cmd: ./testslurm.sh }
-      - { subdir: analysis, cmd: ./testanalysis.sh }
+    - name: Copy over non-template files for mpi tests
+      ansible.builtin.copy:
+        src: "{{ item.name }}"
+        dest: "{{ mpi_test_path }}/{{ item.subdir }}/{{ item.name }}"
+        mode: "0644"
+      with_items:
+        - { name: hpcinput-localhost-uslims3_test-00001.tar.xz, subdir: analysis }
 
-  - name: Get stderr status from mpi test
-    stat:
-      path: "{{ mpi_test_path }}/mpi/test.stderr"
-    register: stat_mpi
+    - name: Run mpi tests
+      changed_when: true
+      ansible.builtin.shell:
+        chdir: "{{ mpi_test_path }}/{{ item.subdir }}"
+        cmd: "{{ item.cmd }} > test.stdout 2> test.stderr"
+      with_items:
+        - { subdir: mpi, cmd: ./testmpi.sh }
+        - { subdir: slurm, cmd: ./testslurm.sh }
+        - { subdir: analysis, cmd: ./testanalysis.sh }
 
-  - fail: 
-      msg: mpi Test failed
-    when: stat_mpi.stat.isreg is not defined or stat_mpi.stat.size > 0
-    
-  - name: Get stderr status from slurm test
-    stat:
-      path: "{{ mpi_test_path }}/slurm/stderr"
-    register: stat_slurm
+    - name: Get stderr status from mpi test
+      ansible.builtin.stat:
+        path: "{{ mpi_test_path }}/mpi/test.stderr"
+      register: stat_mpi
 
-  - fail: 
-      msg: slurm Test failed
-    when: stat_slurm.stat.isreg is not defined or stat_slurm.stat.size > 0
-    
-  - name: Get stderr status from analysis test
-    stat:
-      path: "{{ mpi_test_path }}/analysis/test.stderr"
-    register: stat_analysis
+    - name: Report mpi Test failed
+      ansible.builtin.fail:
+        msg: mpi Test failed
+      when: stat_mpi.stat.isreg is not defined or stat_mpi.stat.size > 0
 
-  - fail:
-      msg: analysis Test failed
-    when: stat_analysis.stat.isreg is not defined or stat_analysis.stat.size > 0
+    - name: Get stderr status from slurm test
+      ansible.builtin.stat:
+        path: "{{ mpi_test_path }}/slurm/stderr"
+      register: stat_slurm
 
-  - name: Get output status from analysis test
-    stat:
-      path: "{{ mpi_test_path }}/analysis/output/analysis-results.tar"
-    register: stat_analysis_output
+    - name: Report slurm Test failed
+      ansible.builtin.fail:
+        msg: slurm Test failed
+      when: stat_slurm.stat.isreg is not defined or stat_slurm.stat.size > 0
 
-  - fail:
-      msg: Test failed - us mpi analysis did not produce expected analysis_results
-    when: stat_analysis_output.stat.isreg is not defined or stat_analysis_output.stat.size == 0
+    - name: Get stderr status from analysis test
+      ansible.builtin.stat:
+        path: "{{ mpi_test_path }}/analysis/test.stderr"
+      register: stat_analysis
 
+    - name: Report analysis Test failed
+      ansible.builtin.fail:
+        msg: analysis Test failed
+      when: stat_analysis.stat.isreg is not defined or stat_analysis.stat.size > 0
 
+    - name: Get output status from analysis test
+      ansible.builtin.stat:
+        path: "{{ mpi_test_path }}/analysis/output/analysis-results.tar"
+      register: stat_analysis_output
 
+    - name: Report Test failed - us mpi analysis did not produce expected analysis_results
+      ansible.builtin.fail:
+        msg: Test failed - us mpi analysis did not produce expected analysis_results
+      when: stat_analysis_output.stat.isreg is not defined or stat_analysis_output.stat.size == 0

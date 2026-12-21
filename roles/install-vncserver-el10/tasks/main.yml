@@ -18,7 +18,7 @@
     state: directory
     owner: root
     group: root
-    mode: '0755'
+    mode: "0755"
 
 - name: Download the TigerVNC EL10 RPMs (checked by SHA-256)
   ansible.builtin.get_url:
@@ -28,7 +28,7 @@
     timeout: "{{ tigervnc_el10_download_timeout }}"
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   loop: "{{ tigervnc_el10_rpms }}"
   loop_control:
     label: "{{ item.name }}"
@@ -118,7 +118,7 @@
     state: directory
     owner: root
     group: root
-    mode: '0755'
+    mode: "0755"
   when: vnc_icewm_toolbar | bool
 
 - name: Taskbar buttons in icewm, as the EL8 GNOME favorites (UltraScan, US-GMP, US-SOMO, Firefox, Terminal)
@@ -127,7 +127,7 @@
     dest: /etc/icewm/toolbar
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when:
     - vnc_icewm_toolbar | bool
     - qt_version is defined
@@ -152,7 +152,6 @@
   # a user registered by an earlier, partly failed run is already done
   failed_when: lims_vnc_admin_add.rc != 0 and 'is already defined' not in lims_vnc_admin_add.stderr
   changed_when: lims_vnc_admin_add.rc == 0
-  ignore_errors: true
   environment:
     USER: root
   when: lims_admin_fresh | bool
@@ -163,7 +162,7 @@
     state: touch
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when:
     - not lims_admin_accounts_provisioned.stat.exists
     - not (lims_pre_430 | default(false) | bool and lims_admin_global_config_existed_already.stat.exists)

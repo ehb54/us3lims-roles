@@ -1,8 +1,8 @@
 ---
 # tasks file for authentication messages
 
-- name: copy files to 
-  copy:
+- name: Copy files to
+  ansible.builtin.copy:
     src: "{{ item }}"
     dest: /etc/polkit-1/localauthority/50-local.d/{{ item }}
     mode: u=rw,g=r,o=r

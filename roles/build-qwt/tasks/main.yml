@@ -1,57 +1,59 @@
 ---
-
 - name: Check if qwt already installed, using /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so as a proxy
-  stat: 
+  ansible.builtin.stat:
     path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib/libqwt.so
   register: qwt_installed_details
 
 - name: Set default gcc_toolset_version if not defined
-  set_fact:
+  ansible.builtin.set_fact:
     gcc_toolset_version: 9
   when: gcc_toolset_version is not defined
-        
+
 - name: Install, configure and compile qwt
   block:
     - name: Check if qwt-{{ qwt_version }}.tar.bz2 is downloaded
-      stat:
+      ansible.builtin.stat:
         path: /opt/qwt-{{ qwt_version }}.tar.bz2
       register: qwt_src_details
 
     - name: Download qwt-{{ qwt_version }}
-      get_url: 
+      ansible.builtin.get_url:
+        mode: "0644"
         url: https://downloads.sourceforge.net/project/qwt/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2
         dest: /opt/qwt-{{ qwt_version }}.tar.bz2
 
-      when: qwt_src_details.stat.exists == false
+      when: not qwt_src_details.stat.exists
 
-    - name: remove old qwt if qt_force_rebuild is defined
-      file:
+    - name: Remove old qwt if qt_force_rebuild is defined
+      ansible.builtin.file:
         path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         state: absent
       when: qt_force_rebuild is defined
 
     - name: Check if qwt-{{ qwt_version }}.tar.bz2 is extracted
-      stat:
+      ansible.builtin.stat:
         path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/qwt.pro
       register: qwt_src_extracted_details
 
     - name: Create a directory if it does not exist
-      file:
+      ansible.builtin.file:
         path: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         state: directory
-        mode: '0755'
-      when: qwt_src_extracted_details.stat.exists == false
-              
+        mode: "0755"
+      when: not qwt_src_extracted_details.stat.exists
+
     - name: Extract qwt-{{ qwt_version }}
-      shell:
-        chdir: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-        cmd: umask 022 && tar jxf /opt/qwt-{{ qwt_version }}.tar.bz2 --strip-components=1 
-      when: qwt_src_extracted_details.stat.exists == false
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: /opt/qwt-{{ qwt_version }}.tar.bz2
+        dest: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
+        extra_opts: [--strip-components=1]
+      when: not qwt_src_extracted_details.stat.exists
 
     ## Qwt's own build dependencies: build-qt/build-qt6 install them only when they build Qt,
     ## so a Qt already in /opt (an earlier run, or a copy) left them out
     - name: Install the qwt build dependencies for RedHat
-      dnf:
+      ansible.builtin.dnf:
         name:
           - "{{ 'gcc-toolset-' ~ gcc_toolset_version if (ansible_facts['distribution_major_version'] | int) < 10 else 'gcc-c++' }}"
           - make
@@ -60,25 +62,29 @@
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Configure qwt for RedHat using qt_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         cmd: umask 022 && {{ qt_gcc_enable }}/opt/qt-{{ qt_version }}/bin/qmake qwt.pro
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Configure qwt for Debian
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         cmd: umask 022 && /opt/qt-{{ qt_version }}/bin/qmake qwt.pro
       when: ansible_facts['os_family'] == "Debian"
 
     - name: Compile qwt for RedHat using qt_gcc_enable (gcc-toolset on EL8, system GCC on EL10)
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         cmd: umask 022 && {{ qt_gcc_enable }}gcc -v 2> build.gccversion && make -j {{ cores_for_parallel_compile }} > build.stdout 2> build.stderr
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Compile qwt for Debian
-      shell:
+      changed_when: true
+      ansible.builtin.shell:
         chdir: /opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
         cmd: umask 022 && gcc -v 2> build.gccversion && make -j {{ cores_for_parallel_compile }} > build.stdout 2> build.stderr
       when: ansible_facts['os_family'] == "Debian"
@@ -86,7 +92,7 @@
 #    - name: install qwt
 #      shell:
 #        chdir: /tmp/qwt-{{ qwt_version }}
-#        cmd: make install 
+#        cmd: make install
 #      when: false == true
 
-  when: qwt_installed_details.stat.exists == false or qt_force_rebuild is defined
+  when: not qwt_installed_details.stat.exists or qt_force_rebuild is defined

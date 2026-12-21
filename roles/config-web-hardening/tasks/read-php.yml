@@ -46,7 +46,7 @@
       - -n
       - -s
       - -E
-      - '^[[:space:]]*php_(admin_)?(value|flag)\[(expose_php|session\.cookie_(httponly|secure|samesite)|session\.use_strict_mode)\]'
+      - "^[[:space:]]*php_(admin_)?(value|flag)\\[(expose_php|session\\.cookie_(httponly|secure|samesite)|session\\.use_strict_mode)\\]"
       - /etc/php-fpm.conf
       - /etc/php-fpm.d
   register: web_hardening_fpm_overrides
