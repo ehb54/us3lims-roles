@@ -1,2 +1,6 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Configure Postfix for outgoing mail.
+  role_name: install_postfix
 dependencies: []

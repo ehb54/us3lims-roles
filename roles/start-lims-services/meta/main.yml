@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Manage the LIMS listener and scheduled tasks.
+  role_name: start_lims_services

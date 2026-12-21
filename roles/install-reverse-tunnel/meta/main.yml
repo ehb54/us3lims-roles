@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure the legacy reverse tunnel launcher.
+  role_name: install_reverse_tunnel

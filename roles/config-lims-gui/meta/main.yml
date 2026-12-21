@@ -1,2 +1,6 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Configure the graphical desktop for LIMS users.
+  role_name: config_lims_gui
 dependencies: []

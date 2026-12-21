@@ -1,2 +1,6 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Build and test the UltraScan MPI analysis executable.
+  role_name: build_us_mpi
 dependencies: []

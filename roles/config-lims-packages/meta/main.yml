@@ -1,4 +1,8 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Install packages for legacy LIMS entry points.
+  role_name: config_lims_packages
 dependencies:
   - geerlingguy.repo-epel
   - config-lims-php-stream

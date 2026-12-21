@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Update the UltraScan environment modulefiles.
+  role_name: upgrade_environment_modules

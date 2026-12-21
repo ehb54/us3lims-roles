@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure the LIMS application and its database instances.
+  role_name: config_lims_lims

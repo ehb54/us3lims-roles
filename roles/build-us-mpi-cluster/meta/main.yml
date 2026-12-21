@@ -1,2 +1,6 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Build and test the cluster MPI executables.
+  role_name: build_us_mpi_cluster
 dependencies: []

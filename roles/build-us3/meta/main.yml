@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build UltraScan desktop tools and SOMO.
+  role_name: build_us3

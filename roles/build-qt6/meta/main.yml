@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build Qt 6 using the selected compiler toolchain.
+  role_name: build_qt6

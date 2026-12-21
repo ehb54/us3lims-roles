@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install Google fonts.
+  role_name: install_google_fonts

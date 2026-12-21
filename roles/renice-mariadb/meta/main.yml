@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Set MariaDB process priority.
+  role_name: renice_mariadb

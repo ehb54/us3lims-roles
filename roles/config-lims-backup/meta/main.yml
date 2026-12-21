@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Schedule LIMS database backups.
+  role_name: config_lims_backup

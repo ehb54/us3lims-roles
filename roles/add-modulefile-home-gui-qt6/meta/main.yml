@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install the per-user Qt 6 GUI build modulefile.
+  role_name: add_modulefile_home_gui_qt6

@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Apply settings through the legacy LIMS update sequence.
+  role_name: update_lims_configs

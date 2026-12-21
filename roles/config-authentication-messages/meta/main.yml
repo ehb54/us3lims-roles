@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install authentication notices.
+  role_name: config_authentication_messages

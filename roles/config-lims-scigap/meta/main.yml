@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Provision SciGaP accounts and SSH keys.
+  role_name: config_lims_scigap

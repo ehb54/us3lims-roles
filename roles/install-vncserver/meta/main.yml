@@ -1,2 +1,6 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Install and configure TigerVNC on EL8.
+  role_name: install_vncserver
 dependencies: []

@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Provision initial LIMS administrators.
+  role_name: config_lims_admin

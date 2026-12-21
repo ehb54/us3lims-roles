@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Inspect and clean up obsolete MariaDB hostname accounts.
+  role_name: mariadb_hostname_accounts

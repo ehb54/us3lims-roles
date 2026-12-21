@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build Qwt for the selected Qt installation.
+  role_name: build_qwt

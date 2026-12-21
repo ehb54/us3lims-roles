@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install and configure the Demo database instance.
+  role_name: install_demo_dbinst

@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install ProxyChains components.
+  role_name: install_proxychains4

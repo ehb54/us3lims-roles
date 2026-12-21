@@ -1,3 +1,7 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Provision the us3 account and its environment.
+  role_name: config_lims_us3_user
 dependencies:
   - config-lims-php-stream

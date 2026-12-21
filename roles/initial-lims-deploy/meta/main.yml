@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Run the legacy initial LIMS installation sequence.
+  role_name: initial_lims_deploy

@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Create the database instance configuration directories.
+  role_name: config_lims_dbinst_base
