@@ -6,11 +6,12 @@
     lims_idle_stopped_listen: false
     lims_repeat_converged: false
 
-- name: Assess an explicit same-package repeat without mutating the host
+- name: Assess an explicit same-release repeat without mutating the host
   ansible.builtin.include_tasks: repeat-status.yml
   when:
     - lims_repeat_install | default(false) | bool
-    - lims_hostnative | default(false) | bool
+    - lims_hostnative | default(false) | bool or
+      (lims_install_method | default('') == 'source' and site_release_version | default('') is match('^4[.]3[.]'))
     - lims_maintenance_operation in ['preflight', 'host']
     - not ansible_check_mode
 

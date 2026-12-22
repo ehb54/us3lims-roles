@@ -1,5 +1,5 @@
 ---
-# Only the same pinned, completed package may take this read-only path. Check
+# Only an explicit completed same-release repeat may take this read-only path. Check
 # twice, once for preflight and again after the roles have converged.
 - name: Ask dbutils what remains without stopping the listener
   ansible.builtin.command:
@@ -44,7 +44,8 @@
          and lims_repeat_status.stdout_lines | default([]) | select('match', '^SUMMARY') | list
              == ['SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0']
          and lims_repeat_status.stdout_lines | default([]) | select('search', 'host is running') | map('trim') | list
-             == ['[note ] --status: the host is running (gridctl service running; LIMS cron entries active; php /home/us3/lims/database/utils/uslims_upgrade.php --cron-off --apply turns them off); continuing read-only']
+             == ['[note ] --status: the host is running (gridctl service running; LIMS cron entries active; '
+                 ~ 'php /home/us3/lims/database/utils/uslims_upgrade.php --cron-off --apply turns them off); continuing read-only']
          and lims_repeat_status.stdout_lines | default([]) | select('search', 'busy *]')
              | reject('search', 'a gridctl service is still running|/etc/crontab still has') | list | length == 0 }}
 
