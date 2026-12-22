@@ -291,6 +291,36 @@ class RoleContracts(unittest.TestCase):
                          dict(lims_selinux_relabel_paths=["/srv/.."]), dict(lims_selinux_sha256="b" * 64)):
             check_tasks(checks, {**inputs, **override}, expected=2)
 
+    def test_service_ssh_directory_only_when_required(self):
+        tasks = load("roles/config-lims-us3-user/tasks/main.yml")
+        task = next(t for t in tasks if "lims_us3_ssh_dir" in t.get("vars", {}))
+        self.assertEqual(task["become_user"], "us3")
+        self.assertEqual(task["vars"]["lims_us3_ssh_dir"], "{{ user_home }}/us3/.ssh")
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder, "us3")
+            home.mkdir()
+            ssh = home / ".ssh"
+            play = Path(folder, "test.yml")
+
+            def execute(paths, code=0):
+                variables = dict(user_home=folder, lims_selinux_relabel_paths=paths)
+                play.write_text(yaml.safe_dump([dict(hosts="localhost", gather_facts=False, vars=variables,
+                                                     tasks=[dict(task, become=False)])]))
+                run = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(play)],
+                                     cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+                self.assertEqual(run.returncode, code, run.stdout)
+                return run.stdout
+
+            self.assertIn("changed=0", execute([]))
+            self.assertFalse(ssh.exists())
+            self.assertIn("changed=1", execute([str(ssh)]))
+            self.assertEqual(ssh.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(list(ssh.iterdir()), [])
+            self.assertIn("changed=0", execute([str(ssh)]))
+            ssh.rmdir()
+            ssh.symlink_to(home)
+            execute([str(ssh)], 2)
+
     def test_selinux_release_boundary(self):
         play = load("install-lims-server-playbook.yml")[0]
         tasks = play["pre_tasks"] + play["tasks"][1]["block"]
