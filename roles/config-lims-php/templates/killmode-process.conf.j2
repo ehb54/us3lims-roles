@@ -1,2 +1,8 @@
 [Service]
 KillMode=process
+{% if lims_hostnative | default(false) | bool and ansible_facts.distribution_major_version == '10' %}
+# OL10 tmpfiles resets this directory to apache:root 0770 at boot.
+# Restore the role's existing pool policy before the master opens the logs.
+ExecStartPre=/usr/bin/test ! -L /var/log/php-fpm
+ExecStartPre=/usr/bin/install -d -o root -g apache -m 0775 /var/log/php-fpm
+{% endif %}
