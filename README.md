@@ -37,6 +37,9 @@ existing global configuration or an existing dbutils upgrade script.
 For existing inventories, `install-lims-server-playbook.yml` still targets
 `example-host`. Use that command for same-release maintenance and resuming
 a partial installation. Neither command initiates a release transition.
+For a repeat run set `lims_repeat_install: true` with the maintenance entry.
+It requires a completed server, matching dbutils VERSION and the original
+binary selection where applicable. Skipped dbutils operations fail a repeat.
 Keep the inventory and encrypted site variables outside this repository.
 
 ### Installation choices

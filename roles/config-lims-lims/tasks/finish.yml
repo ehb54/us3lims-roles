@@ -62,15 +62,15 @@
   when: lims_commented_cron.stdout_lines | default([]) | length > 0
 
 ## Last, so every other role and post_task has run. An installed host keeps the roles' notes.
-- name: "Stop when a fresh install is not finished"
+- name: "Stop when a fresh install or explicit repeat is not finished"
   ansible.builtin.fail:
     msg: >-
-      This fresh install is not finished: uslims_upgrade.php did not run
-      ({{ lims_upgrade_not_run | join('; ') }}). /etc/lims-fresh-install-pending stays, so the
-      next run finishes it. Clear what is named and rerun this play.
+      Provisioning is incomplete. uslims_upgrade.php did not run
+      ({{ lims_upgrade_not_run | join('; ') }}).
+      {{ 'The fresh installation marker remains.' if lims_fresh_install_pending.stat.exists | default(false) else '' }} Clear what is named and rerun this play.
       {{ 'A login that has to stay, such as a console autologin or a monitor, does not count once its'
          ~ ' user is in lims_upgrade_allow_logins; end any other login.'
          if (lims_upgrade_not_run | join(' ')) is search('other login session|other users logged in') else '' }}
   when:
     - lims_upgrade_not_run | default([]) | length > 0
-    - lims_fresh_install_pending.stat.exists | default(false)
+    - lims_fresh_install_pending.stat.exists | default(false) or lims_repeat_install | default(false) | bool

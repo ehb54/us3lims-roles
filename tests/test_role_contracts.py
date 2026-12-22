@@ -73,6 +73,25 @@ class RoleContracts(unittest.TestCase):
             self.assertIn('"' + expected + '"', result)
         check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
 
+    def test_repeat_requires_completed_same_release(self):
+        state = load("roles/config-lims-lims/tasks/install-state.yml")
+        block = next(t["block"] for t in state if "completed installation" in t["name"])
+        guards = [t for t in block if "ansible.builtin.assert" in t]
+        self.assertEqual(len(guards), 2)
+        present = {"stat": {"isreg": True}}
+        missing = {"stat": {"exists": False}}
+        inputs = dict(lims_repeat_pending=missing, lims_preflight_global_config=present,
+                      uslims_upgrade_preflight_script=present, site_release_version="4.3.0",
+                      lims_repeat_version={"content": "NC4zLjAK"})
+        check_tasks(guards, inputs)
+        for override in (dict(lims_repeat_pending={"stat": {"exists": True}}),
+                         dict(lims_preflight_global_config=missing), dict(uslims_upgrade_preflight_script=missing),
+                         dict(site_release_version="4.2.0"), dict(lims_os_upgrade=True), dict(NO_LIMS=True)):
+            check_tasks(guards, {**inputs, **override}, expected=2)
+        finish = load("roles/config-lims-lims/tasks/finish.yml")[-1]
+        check_tasks([finish], dict(lims_repeat_install=True, lims_upgrade_not_run=["busy"],
+                                   lims_fresh_install_pending=missing), expected=2)
+
     def test_binary_repeat_requires_same_selection(self):
         state = load("roles/config-lims-lims/tasks/install-state.yml")
         guard = next(t for t in state if "Refuse implicit" in t["name"])

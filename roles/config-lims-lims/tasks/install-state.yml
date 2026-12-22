@@ -24,6 +24,36 @@
     quiet: true
   when: lims_site_install | default(false) | bool
 
+- name: Check the completed installation under the server reservation
+  when: lims_repeat_install | default(false) | bool
+  block:
+    - name: Check for interrupted provisioning before repeating
+      ansible.builtin.stat:
+        path: /etc/lims-fresh-install-pending
+      register: lims_repeat_pending
+
+    - name: Require completed LIMS provisioning before repeating
+      ansible.builtin.assert:
+        that:
+          - not lims_repeat_pending.stat.exists
+          - lims_preflight_global_config.stat.isreg | default(false)
+          - uslims_upgrade_preflight_script.stat.isreg | default(false)
+          - not NO_LIMS | default(false) | bool
+          - not lims_os_upgrade | default(false) | bool
+        fail_msg: Repeat requires a completed LIMS installation. Use recovery for interrupted provisioning.
+        quiet: true
+
+    - name: Read the deployed database utilities release
+      ansible.builtin.slurp:
+        src: "{{ user_home }}/us3/lims/database/utils/VERSION"
+      register: lims_repeat_version
+
+    - name: Limit repeat runs to the installed release
+      ansible.builtin.assert:
+        that: (lims_repeat_version.content | b64decode | trim) == site_release_version
+        fail_msg: The installed database utilities release differs from the repeat request.
+        quiet: true
+
 - name: Inspect the installed binary selection before changing the host
   ansible.builtin.stat:
     path: /etc/lims-package-selection.json
