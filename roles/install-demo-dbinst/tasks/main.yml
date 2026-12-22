@@ -5,10 +5,18 @@
     user_home: "/home"
   when: user_home is undefined
 
+## The demo package, named by the dbhost it was exported under. A release before 4.3.0 imports the
+## 2025 package. 4.3.0 and later need a package with each database's repair list, which stage3 requires
+## since us3lims_dbutils#80; that one was exported with dbutils 4.3.0 on a test host named
+## lims-demo.invalid (ultrascan-tickets#1468). README.md says how both were made.
+- name: Choose the demo package for this release
+  ansible.builtin.set_fact:
+    demo_pkg_dbhost: "{{ 'uslims.aucsolutions.com' if lims_pre_430 | default(false) | bool else 'lims-demo.invalid' }}"
+
 - name: copy over demo data to ~us3/lims/database/utils/dbmigrate
   ansible.builtin.copy:
-    src: export-full-uslims.aucsolutions.com.tar
-    dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-uslims.aucsolutions.com.tar"
+    src: "export-full-{{ demo_pkg_dbhost }}.tar"
+    dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-{{ demo_pkg_dbhost }}.tar"
     owner: us3
     group: us3
     mode: '0644'
@@ -153,7 +161,7 @@
 - name: import data
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/database/utils/dbmigrate"
-    cmd: "yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims.aucsolutions.com {{ hostname }} {{ ipaddr_ext }} > lastmigrate.log 2>&1"
+    cmd: "yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php {{ demo_pkg_dbhost }} {{ hostname }} {{ ipaddr_ext }} > lastmigrate.log 2>&1"
   become: true
   become_user: us3
   when:
