@@ -183,8 +183,28 @@ class RoleContracts(unittest.TestCase):
                     dict(accept_host_keys=True)]:
             check_tasks([guard], dict(lims_conversion_settings=bad), expected=2)
 
+    def test_gridctl_requires_tenant_workers_except_on_confirmed_empty_server(self):
+        query, classify, guard, _ = load("roles/start-lims-services/tasks/main.yml")[-4:]
+        empty = dict(core=3, tenants=0, registrations=0)
+        base = ["listen    11 running", "manage   12 running", "submit    not running", "esign    not running"]
+        full = ["listen 11 running", "manage 12 running", "submit 13 running", "esign 14 running"]
+        for counts, status, expected in [(empty, base, 0), (empty, base[1:], 2), (None, full, 0),
+                                         (None, base, 2), (dict(empty, tenants=1), base, 2),
+                                         (dict(empty, registrations=1), base, 2), (dict(empty, core=2), base, 2),
+                                         (None, full[:3] + [full[0]], 2)]:
+            inventory = dict(skipped=True) if counts is None else dict(query_result=[[counts]])
+            check_tasks([classify, guard], dict(lims_tenant_inventory=inventory,
+                                                lims_services_status=dict(stdout_lines=status)), expected)
+        settings = dict(lims_install_demo=False, lims_pre_430=False, lims_installed_docroots=dict(matched=0))
+        probe = {"ansible.builtin.set_fact": {"queried": True}, "when": query["when"]}
+        for override in [{}, dict(lims_install_demo=True), dict(lims_export={}), dict(lims_pre_430=True),
+                         dict(lims_installed_docroots=dict(matched=1)),
+                         dict(lims_installed_docroots=dict(matched=0, skipped_paths={"site": "missing"}))]:
+            check_tasks([probe, {"ansible.builtin.assert": {"that": "queried == expected"}}],
+                        dict(settings, **override, queried=False, expected=not override))
+
     def test_instance_counts_exclude_upload_and_template_directories(self):
-        for path in ["release-gate/tasks/checkouts.yml", "config-lims-lims/tasks/finish.yml"]:
+        for path in ["release-gate/tasks/checkouts.yml", "start-lims-services/tasks/main.yml"]:
             discovery = next(task["ansible.builtin.find"] for task in load("roles/" + path)
                              if task.get("ansible.builtin.find", {}).get("patterns") == "uslims3_*")
             self.assertCountEqual(discovery["excludes"], ["uslims3_newlims", "uslims3_data"])

@@ -55,6 +55,13 @@ does not delete an existing instance or exclude it from host-wide dbutils
 checks. Keep the setting in inventory for subsequent runs. Omitting it or
 setting it back to true restores the bundled Demo workflow.
 
+An empty 4.3 server reports `awaiting_tenant: true` only when no Demo or
+export was requested and the core schemas, metadata and web directory
+checks confirm there is no tenant. It requires listen and manage. The
+submit and esign daemons require tenant tables. After provisioning the first
+tenant rerun maintenance to verify all four daemons before accepting jobs.
+An empty installation cannot qualify for GMP use.
+
 ### Site database and authentication
 
 A new 4.3.0 installation can load one trusted dbutils export in place of
