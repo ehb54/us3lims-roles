@@ -162,6 +162,17 @@
   ansible.builtin.command: postfix check
   changed_when: false
 
+# On a minimal EL10 host, postfix check can create this directory with
+# the parent var_lib_t label. Restore the site policy before master starts.
+- name: Restore the Postfix data directory SELinux context
+  ansible.builtin.command:
+    argv: [restorecon, -v, /var/lib/postfix]
+  register: postfix_data_label
+  changed_when: postfix_data_label.stdout | length > 0
+  when:
+    - ansible_facts.os_family == 'RedHat'
+    - ansible_facts.selinux.status | default('disabled') == 'enabled'
+
 - name: Select the Postfix mail transport on Enterprise Linux
   community.general.alternatives:
     name: mta
