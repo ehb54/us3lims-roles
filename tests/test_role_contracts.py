@@ -40,6 +40,18 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_offline_php_includes_dbutils_and_migration_functions(self):
+        install = load("roles/lims_packages/tasks/install.yml")[0]
+        packages = install["ansible.builtin.script"]["cmd"].split()
+        for name in ("php-process", "php-xml"):
+            self.assertIn(name, packages)
+        verify = next(task for block in load("roles/lims_packages/tasks/activate.yml")
+                      for task in block.get("block", []) if task["name"].startswith("Verify packaged PHP"))
+        php = verify["loop"][0][-1]
+        for function in ("posix_getpwuid", "posix_geteuid", "simplexml_load_string", "DOMDocument"):
+            self.assertIn(function, php)
+
+
     def test_listener_config_waits_for_installed_unit(self):
         config = next(t for t in load("roles/config-lims-us3-user/tasks/main.yml")
                       if t["name"].startswith("Write listen-config.php"))

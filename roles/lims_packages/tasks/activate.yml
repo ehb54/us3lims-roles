@@ -92,6 +92,8 @@
         argv: "{{ item }}"
       loop:
         - [php, -r, 'exit(PHP_MAJOR_VERSION == 8 && PHP_MINOR_VERSION == 3 && extension_loaded("sodium") &&
+            function_exists("posix_getpwuid") && function_exists("posix_geteuid") &&
+            function_exists("simplexml_load_string") && class_exists("DOMDocument") &&
             phpversion("imagick") === "3.8.1" && phpversion("pam") === "2.2.5" ? 0 : 1);']
         - [rpm, -q, --whatprovides, /usr/bin/xwininfo]
         - [test, -s, /usr/lib64/slurm/cgroup_v2.so]

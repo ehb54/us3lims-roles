@@ -7,7 +7,7 @@
       gzip openssl python3-PyMySQL python3-cryptography policycoreutils-python-utils chrony
       firewalld openssh-clients openssh-server cronie sudo postfix
       cyrus-sasl-plain mariadb-server mariadb mariadb-pam httpd mod_ssl
-      php php-fpm php-cli php-json php-mysqlnd php-mbstring
+      php php-fpm php-cli php-json php-mysqlnd php-mbstring php-process php-xml
       php-gd ImageMagick ImageMagick-perl GraphicsMagick GraphicsMagick-perl liberation-sans-fonts
       sssd sssd-proxy munge openmpi php-sodium authselect
       libpwquality realmd adcli oddjob oddjob-mkhomedir samba-common-tools
