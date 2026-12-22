@@ -5,6 +5,7 @@
     lims_packages_commits: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle') | items2dict(key_name='name', value_name='commit') }}"
 
 - name: Resolve the dbutils instance clone from the approved local repository only
+  when: not lims_hostnative | default(false) | bool
   ansible.builtin.set_fact:
     lims_packages_git_environment:
       GIT_ALLOW_PROTOCOL: file
@@ -76,3 +77,29 @@
   failed_when: >-
     lims_packages_libraries.rc != 0 or 'not found' in lims_packages_libraries.stdout
     or 'libQt6' not in lims_packages_libraries.stdout or 'libQt5' in lims_packages_libraries.stdout
+
+- name: Check the offline OL10 application dependencies
+  when: lims_hostnative | default(false) | bool
+  block:
+    - name: Verify packaged PHP modules and server versions
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [php, -r, 'exit(PHP_MAJOR_VERSION == 8 && PHP_MINOR_VERSION == 3 && extension_loaded("sodium") &&
+            phpversion("imagick") === "3.8.1" && phpversion("pam") === "2.2.5" ? 0 : 1);']
+        - [rpm, -q, --whatprovides, /usr/bin/xwininfo]
+        - [test, -s, /usr/lib64/slurm/cgroup_v2.so]
+        - [test, -s, /usr/lib64/openmpi/lib/libmpi.so.40]
+        - [test, -x, /usr/lib64/openmpi/bin/mpirun]
+      changed_when: false
+
+    - name: Check MariaDB and Slurm release lines
+      ansible.builtin.command:
+        argv: [rpm, -q, --qf, '%{VERSION}', "{{ item.name }}"]
+      loop:
+        - { name: mariadb-server, version: '^10[.]11[.]' }
+        - { name: slurm, version: '^26[.]05[.]5$' }
+        - { name: xwininfo, version: '^1[.]1[.]6$' }
+      register: lims_packages_version
+      changed_when: false
+      failed_when: lims_packages_version.rc != 0 or not lims_packages_version.stdout is match(item.version)

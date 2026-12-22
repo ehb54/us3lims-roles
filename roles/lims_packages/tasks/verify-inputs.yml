@@ -36,3 +36,10 @@
   register: lims_packages_headers
   failed_when: lims_packages_headers.rc != 0 or not lims_packages_headers.stdout is match('^.+[.](x86_64|noarch)$')
   loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm') }}"
+
+- name: Require trusted signatures for every RPM in the offline repository
+  ansible.builtin.script:
+    cmd: "offline.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }}"
+    executable: /usr/bin/python3.12
+  changed_when: false
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm_repository') }}"

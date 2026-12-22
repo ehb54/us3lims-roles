@@ -41,7 +41,9 @@
   ansible.builtin.shell: "{{ lookup('ansible.builtin.template', 'probe.sh.j2') }}"
   args:
     executable: /bin/bash
-  loop: "{{ lims_mpi_candidates }}"
+  loop: >-
+    {{ lims_mpi_candidates | selectattr('implementation', 'equalto', 'openmpi') | list
+       if lims_hostnative | default(false) | bool else lims_mpi_candidates }}
   register: lims_mpi_detection
   changed_when: false
   failed_when: false
@@ -69,6 +71,7 @@
   ansible.builtin.assert:
     that:
       - lims_selected_mpi.implementation in ['mpich', 'openmpi']
+      - not lims_hostnative | default(false) | bool or lims_selected_mpi.implementation == 'openmpi'
 
 - name: Verify the analysis runtime as the submission user
   become: true

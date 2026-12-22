@@ -151,6 +151,23 @@ Python 3.12, DNF, RPM and enabled targeted SELinux. Supply the site policy
 separately. Select self-signed TLS for offline provisioning. Online ACME
 issuance and OS-only upgrades are excluded from this path.
 
+### OL10 development repository and host-native application
+
+For the 4.3.0-dev OL10 x86_64 profile, the controller may provide exactly
+three normalized `runtime_archive` inputs named `desktop`, `analysis` and
+`hostnative`, plus one `rpm_repository` named `offline`. The latter is a
+plain tar with the RPMs at its root and repository metadata under `repodata/`.
+Keep `lims_install_demo: false` and omit tenant exports for this initial host
+installation. The normal source and Git bundle paths remain separate.
+
+The host checks every package signature before provisioning. Supply trust
+through the guest bootstrap. DNF uses only the local repository and omits weak
+dependencies. The packaged analysis module requires Open MPI. The source
+build keeps MPICH. The server checks the application libraries and PHP
+modules before service configuration. An unsigned engineering repository
+can exercise rejection and cannot complete installation. This path is
+development-only and does not perform product upgrades.
+
 ### Producing a complete distribution
 
 The release assembler resolves each input once. Record the source commits,

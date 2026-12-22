@@ -1,6 +1,7 @@
 """Install an immutable, checksum-pinned runtime tree on an OL10 guest."""
 
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -43,6 +44,24 @@ def install(archive, expected, root, inspect_only=False, component=None):
                 if entry.mode & 0o111 and header.startswith(b"\x7fELF"):
                     required.discard(str(path))
                 files.add(path)
+            if component == "hostnative":
+                required_paths = {
+                    "MANIFEST.json", "web/common/global_config.php.template", "web/webinfo/index.php",
+                    "web/webinfo/us3/index.php", "web/webinfo/uslims3_newlims/index.php",
+                    "home/us3/lims/bin/gridctl/listen.php", "home/us3/lims/bin/gridctl/listen-config.php.template",
+                    "home/us3/lims/database/utils/uslims_upgrade.php", "sql/schema/us3.sql",
+                    "sql/schema/us3_procedures.sql", "sql/schema/gfac/gfac.sql", "sql/schema/newus3/newus3.sql",
+                    "sql/schema/uslims3_global/global.sql", "sql/schema/us3_notice/us3_notice.sql",
+                }
+                if required_paths - set(map(str, files)):
+                    raise ValueError("Incomplete host-native server archive")
+                with package.extractfile("MANIFEST.json") as stream:
+                    manifest = json.load(stream)
+                if (manifest["artifact_type"] != "uslims-hostnative-ol10" or manifest["build_profile"] != "prod"
+                        or manifest["payload_layout_version"] != 1 or manifest["contains_validation_seed"] is not False
+                        or manifest["seed_overlay"] is not None or len(manifest["components"]) != 7
+                        or any(c["version"] != "4.3.0-dev" for c in manifest["components"].values())):
+                    raise ValueError("Host-native release or seed profile differs")
             if required:
                 raise ValueError("Missing required x86_64 executables: " + ", ".join(sorted(required)))
             if not files:

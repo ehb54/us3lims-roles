@@ -18,7 +18,24 @@
 - name: Check the deployed version immediately before synchronization
   ansible.builtin.import_tasks: main.yml
 
+- name: Deploy the selected component from the verified host-native tree
+  ansible.builtin.copy:
+    remote_src: true
+    src: "/opt/usiab/releases/{{ lims_packages_selected.hostnative }}/{{ release_gate_layout[release_gate_label] }}/"
+    dest: "{{ release_gate_dest }}/"
+    mode: preserve
+  vars:
+    release_gate_layout:
+      us3_sql: sql/schema
+      us3lims_dbutils: home/us3/lims/database/utils
+      us3lims_gridctl: home/us3/lims/bin/gridctl
+      us3lims_common: web/common
+      us3lims_webinfo: web/webinfo
+      us3lims_newinst: web/webinfo/uslims3_newlims
+  when: lims_hostnative | default(false) | bool
+
 - name: Synchronize the selected component
+  when: not lims_hostnative | default(false) | bool
   ansible.builtin.git:
     repo: >-
       {{ release_gate_repo if lims_install_method | default('source') == 'source'
@@ -35,4 +52,6 @@
   changed_when: false
   register: release_gate_installed
   failed_when: release_gate_installed.rc != 0 or release_gate_installed.stdout != lims_packages_commits[release_gate_label]
-  when: lims_install_method | default('source') != 'source'
+  when:
+    - lims_install_method | default('source') != 'source'
+    - not lims_hostnative | default(false) | bool

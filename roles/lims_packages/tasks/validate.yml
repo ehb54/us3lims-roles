@@ -25,7 +25,7 @@
       - item.kind != 'git_bundle' or site_release | default('') is match('^[a-zA-Z0-9][a-zA-Z0-9._/-]*$')
       - item.kind != 'git_bundle' or item.commit is string
       - item.kind != 'git_bundle' or item.commit | default('') is match('^[a-f0-9]{40}$')
-      - item.kind in ['rpm', 'runtime_archive', 'git_bundle']
+      - item.kind in ['rpm', 'runtime_archive', 'git_bundle', 'rpm_repository']
       - item.path is match('^[a-zA-Z0-9_][a-zA-Z0-9._+/-]*$')
       - "'..' not in item.path.split('/')"
       - item.sha256 is string and item.sha256 is match('^[0-9a-f]{64}$')

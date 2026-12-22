@@ -67,7 +67,10 @@
 - name: Configure php.ini
   ansible.builtin.copy:
     mode: "0644"
-    src: "{{ 'php-el10.ini' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'php.ini' }}"
+    content: >-
+      {{ lookup('ansible.builtin.file', 'php-el10.ini' if ansible_facts.distribution_major_version | int >= 10 else 'php.ini',
+                rstrip=false) | replace('extension=imagick.so', '; Imagick loaded by the RPM in php.d'
+                if lims_hostnative | default(false) | bool else 'extension=imagick.so') }}
     dest: /etc/php.ini
     backup: true
   notify: restart php-fpm

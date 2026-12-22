@@ -118,6 +118,14 @@ class CompatibilityTests(unittest.TestCase):
             self.check_request(10, inputs, play=play)
             self.check_request(10, dict(inputs, lims_packages_artifacts=items[1:]),
                                "Supply the matching OL10", play=play)
+        native = [dict(name=name, path=name + ".tar", sha256="a" * 64,
+                       kind="rpm_repository" if name == "offline" else "runtime_archive")
+                  for name in ("offline", "desktop", "analysis", "hostnative")]
+        inputs = dict(settings, lims_install_method="package", lims_install_demo=False, lims_packages_artifacts=native)
+        self.check_request(10, inputs)
+        for invalid in [dict(lims_install_demo=True), dict(lims_packages_channel="release"),
+                        dict(lims_packages_artifacts=native[:-1]), dict(lims_packages_artifacts=native + items[:1])]:
+            self.check_request(10, dict(inputs, **invalid), "Supply the matching OL10")
         self.check_request(10, dict(settings, lims_install_method="bundle", self_signed="no"),
                            "Supply the matching OL10")
 
