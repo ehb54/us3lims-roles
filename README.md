@@ -2,7 +2,7 @@
 
 This repository is a collection of ansible roles that are used to deploy and keep a us3 lims server up to date. 
 
-Builds are currently all on Centos8
+Hosts run Enterprise Linux 8 (Oracle Linux, RHEL or Rocky) or, with LIMS 4.3.0 or later, Enterprise Linux 10.
 
 ## Current State 
 In production
@@ -14,6 +14,30 @@ How to get it setup and working.
 ### Prerequisites
 
 If not already installed, [install ansible.]( https://docs.ansible.com/ansible/latest/installation_guide/intro_installation.html )
+
+### Before a fresh install
+
+Check these first. The play finds some of them missing only after it has already changed the host.
+
+The LIMS host needs:
+- The `usadmin` account, which the play logs in as (`remote_user`). It has to accept the control host's ssh key and be able to use sudo. If its sudo asks for a password, add `--ask-become-pass` to the `ansible-playbook` command.
+- On EL10, an x86-64-v3 CPU, which the OS itself requires. A VM needs a CPU model that has it. On the host, this prints `x86-64-v3 (supported, searched)`:
+  ```
+  /lib64/ld-linux-x86-64.so.2 --help | grep x86-64-v3
+  ```
+- For Qt 6, 70 GB free on the filesystem that holds `/opt`. build-qt6 checks it before it builds Qt.
+
+The control host needs the MariaDB server's private key, as `roles/config-lims-database/files/server-key.pem` in its checkout of this repository. A checkout has the certificates but not the key; ask the UltraScan LIMS maintainers for it. Give it mode 600 and never commit it. Without it, the play stops at "Copy over mysql ssl files from ultrascan". It has to be the key of the `server-cert.pem` beside it; these two print the same checksum when it is:
+```
+openssl pkey -in server-key.pem -pubout | sha256sum
+openssl x509 -in server-cert.pem -noout -pubkey | sha256sum
+```
+
+On EL10, set the release and Qt for the install. The defaults (`release-2026-Q2`, which is 4.1.0, and Qt 5.15) are for EL8: LIMS before 4.3.0 isn't supported on EL10, and EL10 builds Qt 6 only. Until 4.3.0 is released, use main:
+```
+ansible-playbook foobar-lims.yml -e site_release=main -e site_release_version=4.3.0-dev -e qt_major_version=6.12 -e qt_version=6.12.0
+```
+Give the same settings on every later run for that host. Pass the Qt versions with `-e`, as here, or change them in your copy of the playbook: a value in the playbook's `vars:` overrides the inventory and host_vars.
 
 ### Get other requirements 
 
@@ -118,7 +142,7 @@ The steps, run from the control host in this repository (as for the install play
    - build-us3 removes the old build's output from `/opt/ultrascan3` (objects, moc files, qmake's Makefiles and `.qmake.stash` files) and builds UltraScan, SOMO and the manual again with gcc-toolset-13, then checks that every program and library in `/opt/ultrascan3/bin` and `lib` loads Qt 6.12.0 and finds all its libraries;
    - build-us-mpi does the same for `~us3/us3-nodb`, installs `us_mpi_analysis` into `~us3/cluster`, and runs its MPI, Slurm and analysis tests;
    - the `ultrascan/gui`, `gui-build`, `home-gui-build`, `mpi` and `mpi-build` modulefiles, `/opt/ultrascan3/bin/us.sh`, `us_somo.sh` and `us_env.sh`, and the users' UltraScan launchers (`/etc/skel` and each `~/.local/share/applications`) name Qt 6.12.0; `gui-build` and `mpi-build`, which `uslims_git_info.php` uses to rebuild `us_mpi_analysis`, load gcc-toolset-13.
-5. From then on, give every later run of the install play or this playbook on that host the same Qt, in its inventory or host_vars: `qt_major_version: "6.12"`, `qt_version: "6.12.0"` and `gcc_toolset_version: 13`. With the Qt 5 defaults, a run writes the modulefiles for Qt 5 again while the programs are built for Qt 6.
+5. From then on, give every later run of the install play or this playbook on that host the same Qt: `-e qt_major_version=6.12 -e qt_version=6.12.0 -e gcc_toolset_version=13`. Inventory or host_vars values for the Qt versions don't work here: the playbooks set them in their own `vars:`, which override those. With the Qt 5 defaults, a run writes the modulefiles for Qt 5 again while the programs are built for Qt 6.
 
 To go back to Qt 5, run step 4 with `-e "in_place=1"` and without the three Qt 6 settings: Qt 5.15.19 and its Qwt are still in `/opt`, so nothing but UltraScan is built (with gcc-toolset-9, as before). Once the host stays on Qt 6, `/opt/qt-5.15.19`, `/opt/qt-5.15.19-qwt-6.3.0` and the Qt sources (`/opt/qt-everywhere-src-*`) can be removed by hand. `/opt/qt` still points at Qt 5; nothing in these roles reads it.
 
