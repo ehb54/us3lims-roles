@@ -18,7 +18,7 @@ cat > test.slurm <<EOF
 #SBATCH -p batch
 #SBATCH -J test_job
 #SBATCH -N 1
-#SBATCH -n 8
+#SBATCH -n {{ [8, slurm_cores | int] | min }}
 #SBATCH -t 00:01:00
 #SBATCH -e {{ mpi_test_path }}/slurm/stderr
 #SBATCH -o {{ mpi_test_path }}/slurm/stdout

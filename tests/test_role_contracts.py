@@ -73,6 +73,23 @@ class RoleContracts(unittest.TestCase):
             self.assertIn('"' + expected + '"', result)
         check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
 
+    def test_smoke_jobs_fit_the_slurm_node(self):
+        templates = ROOT / "roles/build-us-mpi/templates"
+        tasks = []
+        for name in ("testslurm", "testanalysis"):
+            path = templates / (name + ".sh.j2")
+            tasks.append({
+                "name": "Check " + name,
+                "vars": {"script": "{{ lookup('template', '" + str(path) + "') }}"},
+                "ansible.builtin.assert": {"that": [
+                    "script.splitlines() | select('match', '^#SBATCH -n ') | list == ['#SBATCH -n ' ~ expected]",
+                    "'$SLURM_NTASKS' in script",
+                ]},
+            })
+        for cores, expected in (("4", 4), (8, 8), (16, 8)):
+            check_tasks(tasks, dict(slurm_cores=cores, expected=expected,
+                                    mpi_test_path="/tmp/fixture", slurm_sbatch_extras=""))
+
     def test_repeat_requires_completed_same_release(self):
         state = load("roles/config-lims-lims/tasks/install-state.yml")
         block = next(t["block"] for t in state if "completed installation" in t["name"])
