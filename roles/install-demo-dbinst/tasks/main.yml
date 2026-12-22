@@ -247,6 +247,14 @@
         name: start-lims-services
         tasks_from: idle.yml
 
+    - name: Grant the instance accounts SELECT on mysql.time_zone_name before uslims_upgrade.php
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: time-zone-grants.yml
+      when:
+        - not lims_host_busy | default(false) | bool
+        - not lims_pre_430 | default(false) | bool
+
     - name: Run uslims_upgrade.php so uslims3_Demo gets a UTC boundary and its people_audit migration
       ansible.builtin.command:
         chdir: "{{ user_home }}/us3/lims/database/utils"
