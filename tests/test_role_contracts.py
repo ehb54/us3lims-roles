@@ -203,6 +203,17 @@ class RoleContracts(unittest.TestCase):
             check_tasks([probe, {"ansible.builtin.assert": {"that": "queried == expected"}}],
                         dict(settings, **override, queried=False, expected=not override))
 
+    def test_overlay_uses_php_account_primary_group_like_dbutils(self):
+        pool = (ROOT / "roles/config-lims-php/files/www.conf").read_text().splitlines()
+        account = next(line.split("=", 1)[1].strip() for line in pool if line.startswith("user ="))
+        users = load("roles/config-lims-us3-user/tasks/main.yml")
+        user = next(t["ansible.builtin.user"] for t in users
+                    if t.get("ansible.builtin.user", {}).get("name") == account)
+        tasks = load("roles/config-lims-dbinst-base/tasks/main.yml")
+        overlay = next(t["ansible.builtin.file"] for t in tasks
+                       if t.get("ansible.builtin.file", {}).get("path", "").endswith("/instances"))
+        self.assertEqual((overlay["owner"], overlay["group"], overlay["mode"]), (account, user["group"], "2750"))
+
     def test_instance_counts_exclude_upload_and_template_directories(self):
         for path in ["release-gate/tasks/checkouts.yml", "start-lims-services/tasks/main.yml"]:
             discovery = next(task["ansible.builtin.find"] for task in load("roles/" + path)
