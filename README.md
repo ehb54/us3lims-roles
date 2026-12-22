@@ -166,7 +166,9 @@ dependencies. The packaged analysis module requires Open MPI. The source
 build keeps MPICH. The server checks the application libraries and PHP
 modules before service configuration. An unsigned engineering repository
 can exercise rejection and cannot complete installation. This path is
-development-only and does not perform product upgrades.
+development-only and does not perform product upgrades. The host-native
+profile uses GNOME and leaves remote login activation to site policy.
+The source installation continues to configure TigerVNC on EL10.
 
 ### Producing a complete distribution
 

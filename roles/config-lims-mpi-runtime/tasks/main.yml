@@ -37,6 +37,7 @@
     lims_probe_environment: |
       source {{ lims_modules_init_path | quote }}
       module purge
+      {{ 'module use /etc/modulefiles /usr/share/modulefiles' if lims_hostnative | default(false) | bool else '' }}
       module load {{ item.mpi_module | quote }} {{ item.analysis_module | quote }}
   ansible.builtin.shell: "{{ lookup('ansible.builtin.template', 'probe.sh.j2') }}"
   args:

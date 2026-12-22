@@ -23,6 +23,17 @@
     quiet: true
   when: lims_slurm_rpms is defined
 
+- name: Require GNOME remote login and PAM for GMP validation
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution_major_version | int == 10
+      - remote_desktop | default('') == 'gnome-rdp'
+      - lims_enable_gmp | default(false) | bool
+      - lims_enable_pam | default(false) | bool
+    fail_msg: GMP validation requires GNOME Remote Desktop and PAM on EL10.
+    quiet: true
+  when: lims_validation_gmp | default(false) | bool
+
 - name: Validate the optional Demo selection
   ansible.builtin.assert:
     that: lims_install_demo | string | lower in ['0', '1', 'true', 'false', 'yes', 'no', 'on', 'off']

@@ -11,7 +11,10 @@
     dest: /etc/modulefiles/ultrascan/gui
     mode: "0644"
 
+# The nightly bundles OpenSSL. Its desktop launcher sets the library
+# path for that process only. Loading it globally breaks system PHP.
 - name: Copy zz-us3.sh to /etc/profile.d
+  when: not lims_hostnative | default(false) | bool
   ansible.builtin.copy:
     src: zz-us3.sh
     dest: /etc/profile.d/zz-us3.sh

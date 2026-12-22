@@ -81,6 +81,12 @@
 - name: Check the offline OL10 application dependencies
   when: lims_hostnative | default(false) | bool
   block:
+    - name: Verify the supplied GNOME desktop before account registration
+      ansible.builtin.assert:
+        that:
+          - "['gnome-shell', 'gnome-remote-desktop', 'gdm', 'dconf'] | difference(ansible_facts.packages.keys()) | length == 0"
+        quiet: true
+
     - name: Verify packaged PHP modules and server versions
       ansible.builtin.command:
         argv: "{{ item }}"

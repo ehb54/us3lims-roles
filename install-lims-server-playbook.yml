@@ -284,7 +284,9 @@
         - name: Configure the EL10 VNC server
           ansible.builtin.import_role:
             name: install-vncserver-el10
-          when: ansible_facts['distribution_major_version'] | int >= 10
+          when:
+            - ansible_facts['distribution_major_version'] | int >= 10
+            - not (lims_hostnative | default(false) | bool or lims_validation_gmp | default(false) | bool)
         - name: Configure mail
           ansible.builtin.import_role:
             name: install-postfix

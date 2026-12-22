@@ -58,7 +58,18 @@
     owner: root
     group: root
     mode: "0644"
-  when: lims_admin_fresh | bool
+  when: lims_admin_fresh | bool and not (lims_hostnative | default(false) | bool or lims_validation_gmp | default(false) | bool)
+
+# The GNOME profile uses the provisioned OS accounts without VNC registration.
+# Remote desktop activation is controlled by the site.
+- name: Complete account provisioning for the packaged GNOME desktop
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/lims-admin-accounts-provisioned
+    owner: root
+    group: root
+    mode: "0644"
+  when: lims_admin_fresh | bool and (lims_hostnative | default(false) | bool or lims_validation_gmp | default(false) | bool)
 
 ## The marker is written by install-vncserver instead, not here: this role
 ## runs before install-vncserver in the install playbook, so touching the

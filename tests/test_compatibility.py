@@ -98,6 +98,14 @@ class CompatibilityTests(unittest.TestCase):
             self.check_request(8, dict(inputs, lims_slurm_rpms={}), "Supply lims_slurm_rpms", play=play)
             self.check_request(10, dict(inputs, lims_install_demo="typo"), "lims_install_demo", play=play)
 
+    def test_gmp_validation_desktop(self):
+        settings = dict(LIMS43, **QT6, lims_operation="install", lims_validation_gmp=True,
+                        remote_desktop="gnome-rdp", lims_enable_gmp=True, lims_enable_pam=True)
+        self.check_request(10, settings)
+        for change in [dict(remote_desktop="tigervnc"), dict(remote_desktop="xrdp"), dict(lims_enable_pam=False)]:
+            self.check_request(10, {**settings, **change}, "GMP validation requires")
+        self.check_request(10, dict(settings, lims_validation_gmp=False, remote_desktop="tigervnc"))
+
     def test_offline_profile_at_both_entry_points(self):
         names = ["us3_sql", "us3lims_dbutils", "us3lims_gridctl", "us3lims_common", "us3lims_webinfo",
                  "us3lims_newinst", "us3lims_dbinst"]
