@@ -1,0 +1,54 @@
+---
+# Only the same pinned, completed package may take this read-only path. Check
+# twice, once for preflight and again after the roles have converged.
+- name: Ask dbutils what remains without stopping the listener
+  ansible.builtin.command:
+    chdir: "{{ user_home | default('/home') }}/us3/lims/database/utils"
+    argv: [php, uslims_upgrade.php, --status, --www, "{{ www_base | default('/srv/www/htdocs') }}"]
+  environment:
+    LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
+  register: lims_repeat_status
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Confirm the local Slurm queue is empty
+  ansible.builtin.command:
+    argv: [env, -u, LD_PRELOAD, squeue, -h, -o, "%i"]
+  register: lims_repeat_queue
+  changed_when: false
+  failed_when: false
+
+- name: Confirm the application reports no outstanding work
+  ansible.builtin.command:
+    chdir: "{{ user_home | default('/home') }}/us3/lims/database/utils"
+    argv: [php, uslims_jobs.php, --busy]
+  register: lims_repeat_jobs
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+# --status downgrades idle failures to notes. Accept only the documented
+# listener and scheduled cron messages. Anything else uses regular preflight.
+- name: Require a complete clean status before skipping maintenance
+  ansible.builtin.set_fact:
+    lims_repeat_converged: >-
+      {{ lims_repeat_status.rc | default(-1) == 0
+         and lims_repeat_status.stderr | default('unknown') == ''
+         and lims_repeat_queue.rc | default(-1) == 0
+         and lims_repeat_queue.stdout | default('unknown') == ''
+         and lims_repeat_queue.stderr | default('unknown') == ''
+         and lims_repeat_jobs.rc | default(-1) == 0
+         and lims_repeat_jobs.stdout | default('unknown') == 'idle'
+         and lims_repeat_jobs.stderr | default('unknown') == ''
+         and lims_repeat_status.stdout_lines | default([]) | select('match', '^SUMMARY') | list
+             == ['SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0']
+         and lims_repeat_status.stdout_lines | default([]) | select('search', 'host is running') | map('trim') | list
+             == ['[note ] --status: the host is running (gridctl service running; LIMS cron entries active; php /home/us3/lims/database/utils/uslims_upgrade.php --cron-off --apply turns them off); continuing read-only']
+         and lims_repeat_status.stdout_lines | default([]) | select('search', 'busy *]')
+             | reject('search', 'a gridctl service is still running|/etc/crontab still has') | list | length == 0 }}
+
+- name: Record verified dbutils instance status for this pass
+  ansible.builtin.set_fact:
+    lims_maintenance_instances: 0
+  when: lims_repeat_converged | bool

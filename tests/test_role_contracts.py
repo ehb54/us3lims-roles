@@ -174,6 +174,33 @@ class RoleContracts(unittest.TestCase):
                 self.assertIn("lims_install_method == 'source'", condition)
         self.assertFalse(shared)
 
+    def test_repeat_requires_clean_dbutils_and_idle_queues(self):
+        check = load("roles/lims_maintenance/tasks/repeat-status.yml")[-2]
+        note = ("  [note ] --status: the host is running (gridctl service running; LIMS cron entries active; "
+                "php /home/us3/lims/database/utils/uslims_upgrade.php --cron-off --apply turns them off); continuing read-only")
+        summary = "SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0"
+        idle = dict(rc=0, stdout="", stderr="")
+        for lines, queue, jobs, expected in [
+                ([note, summary], "", "idle", True),
+                ([note, summary], "123", "idle", False),
+                ([note, summary], "", "busy", False),
+                ([note, summary, summary], "", "idle", False),
+                ([note, summary.replace("pending=0", "pending=1")], "", "idle", False),
+                ([note, summary.replace("instance_failures=0", "instance_failures=1")], "", "idle", False),
+                ([note.replace("gridctl", "squeue failed; gridctl"), summary], "", "idle", False),
+                ([note, "  [busy ] active connection", summary], "", "idle", False)]:
+            assertion = {"ansible.builtin.assert": {"that": ["lims_repeat_converged == expected"]}}
+            check_tasks([check, assertion], dict(lims_repeat_status=dict(idle, stdout_lines=lines),
+                        lims_repeat_queue=dict(idle, stdout=queue), lims_repeat_jobs=dict(idle, stdout=jobs),
+                        expected=expected))
+
+    def test_slurm_is_ready_before_dbutils(self):
+        play = (ROOT / "install-lims-server-playbook.yml").read_text()
+        probe = play.index("register: lims_queue_probe")
+        self.assertLess(play.index("name: config-lims-slurm"), probe)
+        self.assertLess(probe, play.index("- name: Install and configure LIMS"))
+        self.assertIn("until: lims_queue_probe.rc == 0", play)
+
     def test_package_selection_requires_matching_platform_and_components(self):
         tasks = load("roles/lims_packages/tasks/validate.yml")[:2]
         item = dict(kind="runtime_archive", name="mpi", path="artifacts/mpi.tar", sha256="a" * 64)

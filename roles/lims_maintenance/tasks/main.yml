@@ -4,8 +4,18 @@
 - name: Establish this operation's recovery state
   ansible.builtin.set_fact:
     lims_idle_stopped_listen: false
+    lims_repeat_converged: false
+
+- name: Assess an explicit same-package repeat without mutating the host
+  ansible.builtin.include_tasks: repeat-status.yml
+  when:
+    - lims_repeat_install | default(false) | bool
+    - lims_hostnative | default(false) | bool
+    - lims_maintenance_operation in ['preflight', 'host']
+    - not ansible_check_mode
 
 - name: Perform maintenance with the original schedule and listener state saved
+  when: not lims_repeat_converged | bool
   vars:
     lims_cron_snapshot: "{{ lims_maintenance_snapshots[lims_maintenance_operation] }}"
   block:

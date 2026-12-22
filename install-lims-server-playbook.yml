@@ -231,13 +231,31 @@
         - name: Apply web service changes before database updates and long builds
           ansible.builtin.meta: flush_handlers
 
+        # Packaged squeue exists before slurm.conf. dbutils refuses an unreadable
+        # queue, so bring the controller up before the first maintenance call.
+        - name: Configure Slurm
+          ansible.builtin.import_role:
+            name: config-lims-slurm
+        - name: Apply Slurm service changes before checking the queue
+          ansible.builtin.meta: flush_handlers
+
+        - name: Wait for the packaged queue to answer as the dbutils service account
+          ansible.builtin.command:
+            argv: [squeue, -h, -u, us3, -o, "%i"]
+          become_user: us3
+          register: lims_queue_probe
+          changed_when: false
+          until: lims_queue_probe.rc == 0
+          retries: 10
+          delay: 3
+          when:
+            - lims_hostnative | default(false) | bool
+            - not ansible_check_mode
+
         - name: Install and configure LIMS
           ansible.builtin.import_role:
             name: config-lims-lims
 
-        - name: Configure Slurm
-          ansible.builtin.import_role:
-            name: config-lims-slurm
         - name: Build Qt 5
           ansible.builtin.import_role:
             name: build-qt
