@@ -40,6 +40,17 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_listener_config_waits_for_installed_unit(self):
+        config = next(t for t in load("roles/config-lims-us3-user/tasks/main.yml")
+                      if t["name"].startswith("Write listen-config.php"))
+        self.assertNotIn("notify", config)
+        service = load("roles/start-lims-services/tasks/main.yml")
+        start = next(i for i, t in enumerate(service) if t.get("ansible.builtin.service", {}).get("name") == "us3-listen")
+        stale = next(i for i, t in enumerate(service) if t.get("register") == "lims_listen_stale")
+        self.assertLess(start, stale)
+        self.assertIn("bin/listen-config.php", service[stale]["ansible.builtin.shell"])
+
+
     def test_desktop_launchers_follow_installed_programs(self):
         roles = ROOT / "roles"
         favorites = roles / "config-lims-gui/templates/00-favorite-apps.j2"

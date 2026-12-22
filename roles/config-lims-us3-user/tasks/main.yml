@@ -176,7 +176,7 @@
       org_domain: "{{ org_domain }}"
       admin_email: "{{ gridctl_admin_email }}"
   when: not listen_config_existed_already.stat.exists
-  notify: restart us3-listen
+  # start-lims-services checks the config timestamp after installing the unit.
 
 - name: Set us3 ownership of us3/lims/bin
   ansible.builtin.file:

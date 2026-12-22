@@ -34,6 +34,19 @@
       us3lims_newinst: web/webinfo/uslims3_newlims
   when: lims_hostnative | default(false) | bool
 
+# Repeating an installation must not pull a newer tip of a moving branch.
+# The release gate above still checks the branch and VERSION on disk.
+- name: Verify the source checkout before reusing it on a repeat
+  ansible.builtin.command:
+    argv: [git, -C, "{{ release_gate_dest }}", remote, get-url, origin]
+  register: release_gate_origin
+  changed_when: false
+  check_mode: false
+  failed_when: release_gate_origin.rc != 0 or release_gate_origin.stdout != release_gate_repo
+  when:
+    - lims_repeat_install | default(false) | bool
+    - lims_install_method | default('source') == 'source'
+
 - name: Synchronize the selected component
   when: not lims_hostnative | default(false) | bool
   ansible.builtin.git:
@@ -42,7 +55,10 @@
          else 'file:///opt/usiab/repositories/' ~ lims_packages_selected[release_gate_label] ~ '/' ~ release_gate_label ~ '.git' }}
     dest: "{{ release_gate_dest }}"
     version: "{{ release_gate_branch }}"
-    update: "{{ lims_install_method | default('source') == 'source' and not lims_os_upgrade | default(false) | bool }}"
+    update: >-
+      {{ lims_install_method | default('source') == 'source'
+         and not lims_os_upgrade | default(false) | bool
+         and not lims_repeat_install | default(false) | bool }}
     force: "{{ release_gate_force | default(false) | bool }}"
   environment: "{{ {} if lims_install_method | default('source') == 'source' else {'GIT_ALLOW_PROTOCOL': 'file'} }}"
 
