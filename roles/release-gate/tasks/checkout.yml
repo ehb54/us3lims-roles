@@ -34,6 +34,33 @@
       us3lims_newinst: web/webinfo/uslims3_newlims
   when: lims_hostnative | default(false) | bool
 
+# The host-native SQL export contains only schema files. Its release
+# identity is supplied by the verified component manifest, not a Git tree.
+- name: Install the verified SQL release identity for dbutils
+  when: lims_hostnative | default(false) | bool and release_gate_label == 'us3_sql'
+  block:
+    - name: Read the installed package manifest
+      ansible.builtin.slurp:
+        src: "/opt/usiab/releases/{{ lims_packages_selected.hostnative }}/MANIFEST.json"
+      register: release_gate_manifest
+
+    - name: Confirm that the SQL component matches the selected release
+      ansible.builtin.assert:
+        that:
+          - component.version == site_release_version
+          - component.commit is match('^[a-f0-9]{40}$')
+        quiet: true
+      vars:
+        component: "{{ (release_gate_manifest.content | b64decode | from_json).components['docker/mariadb/sql'] }}"
+
+    - name: Publish the SQL component version in the deployed schema directory
+      ansible.builtin.copy:
+        dest: "{{ release_gate_dest }}/VERSION"
+        content: "{{ site_release_version }}\n"
+        owner: us3
+        group: us3
+        mode: "0644"
+
 # Repeating an installation must not pull a newer tip of a moving branch.
 # The release gate above still checks the branch and VERSION on disk.
 - name: Verify the source checkout before reusing it on a repeat

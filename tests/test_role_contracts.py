@@ -1,5 +1,6 @@
 """Controller regressions. Use production task expressions with synthetic results."""
 
+import base64
 import hashlib
 import json
 import os
@@ -40,6 +41,18 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_packaged_sql_identity_requires_matching_manifest(self):
+        tasks = load("roles/release-gate/tasks/checkout.yml")
+        block = next(task["block"] for task in tasks if "block" in task and "SQL" in task["name"])
+        for version, commit, expected in [("4.3.0-dev", "a" * 40, 0),
+                                          ("4.2.0", "a" * 40, 2),
+                                          ("4.3.0-dev", "", 2)]:
+            component = dict(version=version, commit=commit)
+            data = json.dumps({"components": {"docker/mariadb/sql": component}})
+            manifest = dict(content=base64.b64encode(data.encode()).decode())
+            check_tasks([block[1]], dict(release_gate_manifest=manifest,
+                                         site_release_version="4.3.0-dev"), expected)
+
     def test_offline_php_includes_dbutils_and_migration_functions(self):
         install = load("roles/lims_packages/tasks/install.yml")[0]
         packages = install["ansible.builtin.script"]["cmd"].split()

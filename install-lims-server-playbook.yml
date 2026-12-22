@@ -353,6 +353,7 @@
         - name: Configure authentication messages
           ansible.builtin.import_role:
             name: config-authentication-messages
+          when: ansible_facts['distribution_major_version'] | int < 10
 
         - name: Finish service handlers before marking the installation complete
           ansible.builtin.meta: flush_handlers

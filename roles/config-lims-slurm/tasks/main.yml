@@ -153,6 +153,14 @@
   ansible.builtin.include_tasks: mem-enforce-check.yml
   when: slurm_mem_enforce | bool
 
+- name: Create the Slurm configuration directory before rendering controller settings
+  ansible.builtin.file:
+    path: /etc/slurm
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Config slurm.conf
   ansible.builtin.template:
     src: slurm.conf.j2
