@@ -2,6 +2,27 @@
 
 A role to configure the Munge & Slurm on the server. 
 
+## Job limits and remote polling
+
+Local LIMS submissions default to 48 hours. The role sets Slurm's backfill
+window to at least 2880 minutes. For longer runs raise both the cluster's
+`maxtime` in LIMS and `slurm_bf_window` in inventory (whole minutes, at most
+Slurm's maximum of 43200). On separately
+managed clusters check `scontrol show config` for `SchedulerType=sched/backfill`
+and a `SchedulerParameters` value of `bf_window` covering the longest request.
+Check a new job with `scontrol show job JOB_ID`. Existing jobs keep their limits.
+Keep any temporary job submission policy until every submitter sends finite
+limits. This role replaces slurm.conf, including hand-added plugin settings.
+
+For remote clusters each monitored job can open an SSH connection per poll.
+If sshd logs show MaxStartups drops, have the cluster administrator size
+`MaxStartups` for peak simultaneous unauthenticated connections. One busy
+site used `MaxStartups 50:30:200` with key-only logins. Validate with
+`sshd -t` and check `sshd -T | grep -i maxstartups` before reloading sshd.
+Monitor drops during a busy queue. Current monitors retry unreachable jobs
+on later polls. Sites on release-2026-Q2 can lose track of queued jobs after
+resets and should upgrade the monitor with LIMS (ticket #1486).
+
 ## Requirements 
 - geerlingguy.repo-epel 
 ## Role Variables

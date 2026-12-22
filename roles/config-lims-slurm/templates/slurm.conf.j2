@@ -60,6 +60,7 @@ Waittime=0
 #
 # SCHEDULING
 SchedulerType=sched/backfill
+SchedulerParameters=bf_window={{ [2880, slurm_bf_window | int] | max }}
 #SchedulerAuth=
 SelectType=select/cons_tres
 SelectTypeParameters={{ 'CR_Core_Memory' if slurm_mem_enforce | bool else 'CR_Core' }}
