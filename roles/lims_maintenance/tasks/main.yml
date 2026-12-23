@@ -53,6 +53,16 @@
       ansible.builtin.include_tasks: check.yml
       when: lims_maintenance_operation == 'preflight' and not ansible_check_mode
 
+    - name: Ensure instance definers can read named time zones before dbutils applies changes
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: time-zone-grants.yml
+      when:
+        - lims_maintenance_operation != 'preflight'
+        - not ansible_check_mode
+        - not lims_host_busy | default(false) | bool
+        - not lims_pre_430 | default(false) | bool
+
     - name: Converge the host or Demo
       ansible.builtin.include_tasks: apply.yml
       when: lims_maintenance_operation != 'preflight' and not ansible_check_mode

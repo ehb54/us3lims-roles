@@ -1,0 +1,25 @@
+---
+## On a 4.3.0+ site, before each uslims_upgrade.php --apply call (config-lims-lims, install-demo-dbinst).
+## Its step 9 loads the stored procedures with each instance's own account, which then defines them,
+## and their timestamp2UTC() reads mysql.time_zone_name with the definer's privileges. Since
+## ultrascan-tickets#1447, uslims_upgrade.php refuses while such an account can't read that table.
+## dbutils' instance_grants.php grants it to an instance imported or rebuilt with dbutils from #1447
+## on, but not to one created earlier (a demo imported by an earlier run of this play, say).
+## dbutils' uslims_permissions.php owns that grant; run as root, it reads root from db_config.php and
+## changes nothing for an account that has it. A dbutils checkout without the option is left as it was.
+- name: Check whether uslims_permissions.php has --time-zone-grants-fix
+  ansible.builtin.command:
+    cmd: grep -q -e '--time-zone-grants-fix' uslims_permissions.php
+    chdir: "{{ user_home }}/us3/lims/database/utils"
+  register: lims_tz_grants_option
+  changed_when: false
+  failed_when: lims_tz_grants_option.rc > 1
+  check_mode: false
+
+- name: Grant the instance accounts SELECT on mysql.time_zone_name (uslims_permissions.php)
+  ansible.builtin.command:
+    cmd: php uslims_permissions.php --time-zone-grants --time-zone-grants-fix
+    chdir: "{{ user_home }}/us3/lims/database/utils"
+  register: lims_tz_grants
+  changed_when: "'granted SELECT on mysql.time_zone_name' in lims_tz_grants.stdout"
+  when: lims_tz_grants_option.rc == 0

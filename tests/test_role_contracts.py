@@ -39,6 +39,22 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_time_zone_grants_only_precede_idle_modern_apply(self):
+        block = load("roles/lims_maintenance/tasks/main.yml")[-1]["block"]
+        apply_index = next(i for i, task in enumerate(block)
+                           if task.get("ansible.builtin.include_tasks") == "apply.yml")
+        grants = block[apply_index - 1]
+        self.assertEqual(grants["ansible.builtin.include_role"],
+                         dict(name="config-lims-database", tasks_from="time-zone-grants.yml"))
+        for operation, busy, legacy, expected in [
+                ("host", False, False, True), ("demo", False, False, True),
+                ("preflight", False, False, False), ("host", True, False, False),
+                ("demo", False, True, False)]:
+            check_tasks([{"ansible.builtin.set_fact": {"grant": True}, "when": grants["when"]},
+                         {"ansible.builtin.assert": {"that": ["grant | default(false) == expected"]}}],
+                        dict(lims_maintenance_operation=operation, lims_host_busy=busy,
+                             lims_pre_430=legacy, expected=expected))
+
     def test_cluster_user_updates(self):
         site = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
         demo = load("roles/install-demo-dbinst/tasks/main.yml")
