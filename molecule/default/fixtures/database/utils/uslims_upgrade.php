@@ -1,5 +1,5 @@
 <?php
-if (!is_file('/tmp/fixture-grants') || !in_array('--apply', $argv, true)) {
+if (!in_array('--apply', $argv, true)) {
     exit(2);
 }
 copy('/etc/crontab', '/tmp/cron-during-apply');

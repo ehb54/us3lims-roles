@@ -90,6 +90,12 @@
           ansible.builtin.assert:
             that: "'fixture failure' in ansible_failed_result.msg"
 
+- name: Require the grant repair only on releases with modern dbutils
+  ansible.builtin.stat:
+    path: /tmp/fixture-grants
+  register: grant_marker
+  failed_when: grant_marker.stat.exists != (not lims_pre_430 | bool)
+
 - name: Read what the command saw and what the installer restored
   ansible.builtin.slurp:
     src: "{{ item }}"
