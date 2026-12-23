@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Run one dbutils operation and restore the host state
+    options:
+      lims_maintenance_operation:
+        type: str
+        required: true
+        choices: [preflight, host, demo]

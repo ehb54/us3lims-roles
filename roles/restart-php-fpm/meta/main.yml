@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Refresh PHP services when their configuration changes.
+  role_name: restart_php_fpm

@@ -1,0 +1,299 @@
+"""Controller regressions. Use production task expressions with synthetic results."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(path):
+    return yaml.safe_load((ROOT / path).read_text())
+
+
+def check_tasks(tasks, variables, expected=0):
+    # A future edit to production tasks must not let this test provision localhost.
+    safe = {"ansible.builtin.assert", "ansible.builtin.set_fact", "name", "loop",
+            "loop_control", "when", "vars", "tags", "ansible.builtin.fail", "ansible.builtin.debug"}
+    for task in tasks:
+        if set(task) - safe:
+            raise AssertionError(task["name"])
+    with tempfile.TemporaryDirectory() as folder:
+        play = Path(folder, "checks.yml")
+        play.write_text(yaml.safe_dump([dict(hosts="localhost", gather_facts=False,
+                                              vars=variables, tasks=tasks)]))
+        result = subprocess.run(
+            ["ansible-playbook", "-i", "localhost,", "-c", "local", str(play)],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env=dict(os.environ, ANSIBLE_NOCOLOR="1"), timeout=45,
+        )
+    if result.returncode != expected or "changed=0" not in result.stdout:
+        raise AssertionError(result.stdout)
+    return result.stdout
+
+
+class RoleContracts(unittest.TestCase):
+    def test_time_zone_grants_only_precede_idle_modern_apply(self):
+        block = load("roles/lims_maintenance/tasks/main.yml")[-1]["block"]
+        apply_index = next(i for i, task in enumerate(block)
+                           if task.get("ansible.builtin.include_tasks") == "apply.yml")
+        grants = block[apply_index - 1]
+        self.assertEqual(grants["ansible.builtin.include_role"],
+                         dict(name="config-lims-database", tasks_from="time-zone-grants.yml"))
+        for operation, busy, legacy, expected in [
+                ("host", False, False, True), ("demo", False, False, True),
+                ("preflight", False, False, False), ("host", True, False, False),
+                ("demo", False, True, False)]:
+            check_tasks([{"ansible.builtin.set_fact": {"grant": True}, "when": grants["when"]},
+                         {"ansible.builtin.assert": {"that": ["grant | default(false) == expected"]}}],
+                        dict(lims_maintenance_operation=operation, lims_host_busy=busy,
+                             lims_pre_430=legacy, expected=expected))
+
+    def test_cluster_user_updates(self):
+        site = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        def selection(tasks):
+            return next(t for t in tasks if t.get("ansible.builtin.include_role", {}).get(
+                "tasks_from") == "cluster-authorizations.yml")
+        existing = selection(site)
+        initial = selection(demo)
+        self.assertEqual(initial["vars"]["lims_cluster_targets"], ["uslims3_Demo"])
+        self.assertEqual(load("roles/site-release-defaults/defaults/main.yml")["lims_update_people_databases"], [])
+        for installed, requested, expected in [
+            (True, [], []), (False, [], ["uslims3_Demo"]),
+            (True, ["uslims3_Lab"], ["uslims3_Lab"]),
+            (False, ["uslims3_Demo", "uslims3_Lab"], ["uslims3_Demo", "uslims3_Lab"]),
+        ]:
+            tasks = [{"ansible.builtin.set_fact": {"selected": []}}]
+            for action in (initial, existing):
+                tasks.append({"ansible.builtin.set_fact": {
+                    "selected": "{{ selected + lims_cluster_targets }}"},
+                    "when": action["when"], "vars": action["vars"]})
+            tasks.append({"ansible.builtin.assert": {"that": "selected | sort == expected | sort"}})
+            check_tasks(tasks, {"demo_in_place": installed, "lims_update_people_databases": requested,
+                                "expected": expected})
+
+    def test_schema_import_guard(self):
+        tasks = load("roles/config-lims-database/tasks/provision.yml")
+        probe = next(i for i, task in enumerate(tasks) if task.get("register") == "lims_database_probe")
+        self.assertTrue(tasks[probe]["no_log"])
+        self.assertNotIn("failed_when", tasks[probe])
+        for rows, fresh, expected in [
+            ([], False, 2), ([[]], False, 2), ([[{"populated": "unknown"}]], False, 2),
+            ([[{"populated": 1}]], True, 2), ([[{"populated": 1}]], False, 0),
+            ([[{"populated": 0}]], True, 0),
+        ]:
+            with self.subTest(rows=rows, fresh=fresh):
+                check_tasks([tasks[probe + 1]], {
+                    "lims_database_probe": {"query_result": rows}, "lims_site_install": fresh,
+                }, expected)
+        imports = load("roles/config-lims-database/tasks/create-database.yml")[1]
+        self.assertEqual(imports["always"][0]["ansible.builtin.file"]["state"], "absent")
+        for task in imports["block"][1:]:
+            self.assertTrue(task["no_log"])
+            for module in ("ansible.builtin.copy", "ansible.builtin.template"):
+                if module in task:
+                    self.assertEqual(task[module]["mode"], "0600")
+                    self.assertFalse(task["diff"])
+            if "ansible.builtin.shell" in task:
+                self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
+
+    def test_mpich_rebuild_decision(self):
+        verify = load("roles/build-mpich/tasks/verify.yml")[-1]
+        decision = load("roles/build-mpich/tasks/inspect.yml")[-1]
+        for version, available, previous, current in [
+            ("4.2.3", True, "same", True),
+            ("4.2.2", True, "same", False),
+            ("4.2.3", False, "same", False),
+            ("4.2.3", True, "changed", False),
+        ]:
+            with self.subTest(version=version, available=available, previous=previous):
+                check_tasks([verify, decision, {"ansible.builtin.assert": {
+                    "that": "mpich_build_current | bool == expected"}}], {
+                        "mpich_files": {"results": [{"stat": {"exists": available}}]},
+                        "mpich_installed": {"rc": 0, "stdout": "MPICH Version: " + version},
+                        "mpich_version": "v4.2.3", "mpich_build_id": "same",
+                        "mpich_previous": {"rc": 0, "stdout": previous}, "expected": current,
+                    })
+
+    def test_admin_selection(self):
+        validate = load("roles/config-lims-admin/tasks/validate.yml")
+        select = next(t for t in load("roles/config-lims-admin/tasks/main.yml")
+                      if "lims_initial_admins" in t.get("ansible.builtin.set_fact", {}))
+        for key_map in [{}, {"root": "invalid"}, {"operator": "missing-key"}]:
+            self.assertIn("failed=1", check_tasks(validate, {"lims_admin_public_keys": key_map}, 2))
+        for existing in (False, True):
+            check_tasks(validate + [select, {"ansible.builtin.assert": {"that": [
+                "lims_initial_admins == ['operator']", "lims_admin_fresh | bool == expected",
+            ]}}], {
+                "lims_admin_public_keys": {"operator": "ssh-ed25519 AAAA fixture"},
+                "lims_admin_accounts_provisioned": {"stat": {"exists": False}},
+                "lims_admin_accounts_pending": {"stat": {"exists": False}},
+                "lims_admin_global_config_existed_already": {"stat": {"exists": existing}},
+                "expected": not existing,
+            })
+
+    def test_database_provisioning_is_reachable(self):
+        # Molecule starts at provision.yml. Follow the actual server imports up
+        # to that boundary so a disconnected but individually green role fails.
+        server = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        database = load("roles/config-lims-database/tasks/main.yml")
+
+        def import_position(tasks, action, target):
+            matches = [i for i, task in enumerate(tasks) if task.get(action) == target]
+            self.assertEqual(len(matches), 1, target)
+            self.assertNotIn("when", tasks[matches[0]])
+            return matches[0]
+
+        import_position(server, "ansible.builtin.import_role", {"name": "config-lims-database"})
+        provision = import_position(database, "ansible.builtin.import_tasks", "provision.yml")
+        start = next(i for i, t in enumerate(database) if "ansible.builtin.systemd_service" in t)
+        self.assertLess(start, provision)
+
+    def test_preflight_decisions(self):
+        block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        call = next(t for t in block if t.get("vars", {}).get("lims_maintenance_operation") == "preflight")
+        for installed, pending, upgrade, no_lims, expected in [
+            (True, False, False, False, True), (False, False, False, False, False),
+            (True, True, False, False, False), (True, False, True, False, False),
+            (True, False, False, True, False),
+        ]:
+            check_tasks([
+                {"ansible.builtin.set_fact": {"checked": True}, "when": call["when"]},
+                {"ansible.builtin.assert": {"that": "(checked is defined) == expected"}},
+            ], {
+                "uslims_upgrade_preflight_script": {"stat": {"exists": installed}},
+                "lims_fresh_install_pending": {"stat": {"exists": pending}},
+                "lims_os_upgrade": upgrade, "NO_LIMS": no_lims, "expected": expected,
+            })
+
+    def test_preflight_refusals(self):
+        # Exercise the real summary parser and every refusal without contacting systemd.
+        checks = load("roles/lims_maintenance/tasks/check.yml")
+        parser = next(t for t in checks if "lims_preflight_fails" in t.get("ansible.builtin.set_fact", {}))
+        refusals = [t for t in checks if "ansible.builtin.fail" in t]
+        for rc, message, pending, inputs, instances, legacy, error in [
+            (0, "", 0, 0, 0, False, None),
+            (1, "[FAIL ] bad host", 0, 0, 0, False, "failures that need the operator"),
+            (1, "[FAIL ] bad instance", 0, 0, 1, False, None),
+            (3, "[input] timezone", 0, 1, 0, False, "settings it cannot choose"),
+            (0, "[todo ] conversion", 1, 0, 0, False, "work not yet done"),
+            (0, "[todo ] conversion", 1, 0, 0, True, None),
+            (1, "[FAIL ] the gfac account cannot ALTER", 0, 0, 0, False, "work not yet done"),
+            (1, "the host is not idle", 0, 0, 0, False, "still not idle"),
+        ]:
+            with self.subTest(message=message, legacy=legacy):
+                summary = (f"SUMMARY failures={int(rc == 1)} pending={pending} "
+                           f"input={inputs} instance_failures={instances}")
+                output = check_tasks([parser, *refusals], {
+                    "uslims_upgrade_preflight_result": {
+                        "rc": rc, "stdout_lines": [message, summary],
+                        "stdout": message + "\n" + summary, "stderr": message,
+                    },
+                    "lims_pre_430": legacy, "lims_preflight_done": "restored",
+                    "site_release_version": "4.2.0" if legacy else "4.3.0-dev",
+                }, 2 if error else 0)
+                if error:
+                    self.assertIn(error, output)
+
+    def test_maintenance_contract(self):
+        snapshots = load("roles/lims_maintenance/vars/main.yml")["lims_maintenance_snapshots"]
+        for path, operation, suffix in [
+            ("install-lims-server-playbook.yml", "preflight", "preflight"),
+            ("roles/config-lims-lims/tasks/lims-tasks.yml", "host", "idle"),
+            ("roles/install-demo-dbinst/tasks/main.yml", "demo", "idle-demo"),
+        ]:
+            tasks = load(path)
+            if operation == "preflight":
+                tasks = tasks[0]["tasks"][1]["block"]
+            calls = [t for t in tasks if t.get("ansible.builtin.include_role") == {"name": "lims_maintenance"}]
+            self.assertEqual([t["vars"]["lims_maintenance_operation"] for t in calls], [operation])
+            self.assertEqual(snapshots[operation], "/etc/crontab.pre-upgrade-" + suffix)
+        cleanup = load("roles/lims_maintenance/tasks/main.yml")[-1]["always"][0]
+        self.assertEqual(cleanup["block"][0]["ansible.builtin.import_tasks"], "restore.yml")
+        self.assertEqual(cleanup["always"][0]["ansible.builtin.include_role"]["tasks_from"], "resume.yml")
+
+    def test_dbutils_result_handling(self):
+        tasks = load("roles/lims_maintenance/tasks/apply.yml")[1:]
+        for busy, rc, failures, instances, stderr, expected in [
+            (False, 0, 0, 0, "", "ok"),
+            (False, 1, 2, 2, "", "ok"),
+            (False, 1, 2, 1, "", "fail"),
+            (False, 1, 0, 0, "the host is not idle", "retry"),
+            (True, None, 0, 0, "", "retry"),
+        ]:
+            result = {"skipped": True} if busy else {
+                "rc": rc, "stderr": stderr,
+                "stdout": f"SUMMARY failures={failures} instance_failures={instances}",
+            }
+            assertion = {"ansible.builtin.assert": {"that": "(lims_upgrade_not_run is defined) == retry"}}
+            output = check_tasks(tasks + [assertion], {
+                "lims_host_busy": busy, "lims_maintenance_result": result,
+                "lims_maintenance_caller": "config-lims-lims", "retry": expected == "retry",
+            }, 2 if expected == "fail" else 0)
+            if expected == "fail":
+                self.assertIn("failed during dbutils convergence", output)
+
+    def test_runtime_detection_and_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for tool in ("mpirun", "us_mpi_analysis"):
+                path = root / tool
+                path.write_text("#!/bin/sh\nexit 0\n")
+                path.chmod(0o755)
+            init = root / "modules.sh"
+            init.write_text(f'export PATH="{folder}:$PATH"\nmodule() {{ :; }}\n'
+                            f'ldd() {{ echo "libmpi.so => {folder}/libmpi.so"; }}\n')
+            manifest = root / "runtime.json"
+            runtime = dict(implementation="mpich", mpi_module="test", analysis_module="test",
+                           library_prefix=folder + "/", analysis_binary=str(root / "us_mpi_analysis"))
+            play = root / "runtime.yml"
+            play.write_text(yaml.safe_dump([dict(
+                hosts="localhost", gather_facts=False, roles=["config-lims-mpi-runtime"],
+                vars=dict(lims_mpi_candidates=[runtime], lims_modules_init=str(init),
+                          lims_mpi_manifest=str(manifest), NO_LIMS=True),
+            )]))
+            for record, expected in [(None, 0), (runtime, 0),
+                                     (dict(runtime, analysis_binary="/wrong"), 2)]:
+                if record:
+                    manifest.write_text(json.dumps(record))
+                run = subprocess.run(
+                    ["ansible-playbook", "-i", "localhost,", "-c", "local",
+                     "-e", "ansible_become=false", str(play)], text=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45,
+                    env=dict(os.environ, ANSIBLE_ROLES_PATH=str(ROOT / "roles")),
+                )
+                self.assertEqual(run.returncode, expected, run.stdout)
+                self.assertIn("changed=0", run.stdout)
+
+    def test_partial_mpi_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            utils = Path(folder, "us3/us3-nodb/utils")
+            utils.mkdir(parents=True)
+            (utils / "Makefile").write_text("clean:\n\t@touch cleaned\n")
+            play = Path(folder, "clean.yml")
+            play.write_text(yaml.safe_dump([dict(hosts="localhost", gather_facts=False,
+                                                 roles=["clean-us-mpi"], vars={"user_home": folder})]))
+            subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local",
+                            "-e", "ansible_become=false", str(play)], check=True,
+                           env=dict(os.environ, ANSIBLE_ROLES_PATH=str(ROOT / "roles")),
+                           stdout=subprocess.PIPE, timeout=45)
+            self.assertTrue((utils / "cleaned").exists())
+
+    def test_priority_restart_condition(self):
+        task = load("roles/lims_service_priority/tasks/main.yml")[0]["block"][-2]
+        for actual, restart in [("10", False), ("0", True)]:
+            check_tasks([{"ansible.builtin.assert": {
+                "that": "(" + task["when"] + ") == expected"}}],
+                {"lims_service_priority_live": {"stdout": actual}, "lims_service_priority_nice": 10,
+                 "expected": restart})
+
+
+if __name__ == "__main__":
+    unittest.main()

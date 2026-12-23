@@ -1,54 +1,69 @@
 ---
 # collect usage status
 # academic & commercial hosts with dbs
-- hosts: commercialhosts academichostswithdbs
+- name: Report LIMS usage
+  hosts: commercialhosts academichostswithdbs
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
-    - name: build usage stats
-      shell:
+    # --create deletes and repopulates the two global usage tables.
+    - name: Build usage stats
+      register: usage_refresh
+      changed_when: usage_refresh.rc == 0
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --create
-      become: yes
+      become: true
       become_user: us3
 
-    - name: summary-info
-      shell:
+    - name: Summary-info
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_usage.php --summary-info{{ usage_opt }}
-      become: yes
+      become: true
       become_user: us3
       register: summaryinfo
+      changed_when: false
 
-    - debug: msg="{{ summaryinfo.stdout }}"
-    - debug: msg="{{ summaryinfo.stderr }}"
-
-    - name: csv summary report
-      shell:
+    - name: Show usage summary
+      ansible.builtin.debug:
+        msg: "{{ summaryinfo.stdout }}"
+    - name: Show usage diagnostics
+      ansible.builtin.debug:
+        msg: "{{ summaryinfo.stderr }}"
+    - name: Read the usage CSV
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
-        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }} 2>&1 > {{ usage_csv }}
-      become: yes
+        cmd: php uslims_usage.php --csv {{ start_year }} {{ end_year }} --csv-all{{ usage_opt }}
+      become: true
       become_user: us3
+      changed_when: false
+      register: usage_report
 
-    - name: fetch csv summary report into {{ usage_dir }}
-      fetch:
-        src: /home/us3/lims/database/utils/{{ usage_csv }}
-        dest: "{{ usage_dir }}/"
-        flat: yes
+    - name: Ensure the local usage directory exists
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ usage_dir }}"
+        state: directory
+        mode: "0750"
 
-  roles:
+    - name: Save the successful CSV report on the controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.copy:
+        content: "{{ usage_report.stdout }}\n"
+        dest: "{{ usage_dir }}/{{ usage_csv }}"
+        mode: "0640"
+      when: not ansible_check_mode
 
-  ## vars: on a play takes a mapping, not a sequence -- every entry here
-  ## was written as "- key: value", a list of one-key mappings, which
-  ## made ansible-playbook --syntax-check refuse this whole file. Written
-  ## as a plain mapping instead; same keys, same values.
   vars:
-    start_year : 2020
-    end_year   : 2022
-    usage_dir  : "/home/usadmin/usage/{{ ansible_date_time.date }}"
+    start_year: 2020
+    end_year: 2022
+    usage_dir: "/home/usadmin/usage/{{ ansible_date_time.date }}"
     ## -e usage_by_cluster=true: report each cluster under the name it was
     ## recorded with, instead of grouped into sites (uslims_usage.php
     ## --by-cluster; needs a dbutils that has it), into <host>-by-cluster.csv.
@@ -56,4 +71,3 @@
     usage_by_cluster: false
     usage_opt: "{{ ' --by-cluster' if usage_by_cluster | bool else '' }}"
     usage_csv: "{{ inventory_hostname }}{{ '-by-cluster' if usage_by_cluster | bool else '' }}.csv"
-    

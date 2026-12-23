@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure remote desktop access through xrdp.
+  role_name: install_xrdp

@@ -1,84 +1,81 @@
 ---
 # collect usage status
 # academic & commercial hosts with dbs
-- hosts: commercialhosts academichostswithdbs
+- name: Collect and encrypt LIMS configuration files
+  hosts: commercialhosts academichostswithdbs
 
   vars_prompt:
-
     - name: pw
-      prompt: 'Encryption password [paste from pass {{ pass_from }}] '
-      private: yes
-      confirm: yes
+      prompt: "Encryption password [paste from pass {{ pass_from }}] "
+      private: true
+      confirm: true
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
+    - name: Create a private directory for this host's encrypted files
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ config_dir }}"
+        state: directory
+        mode: "0700"
 
-    - name: graceful exit
-      block: 
-        - name: store pw temporarily
-          delegate_to: localhost
-          run_once: true
-          become: no
-          shell: echo '{{ pw }}' > {{ tmp_pass_file }} && chmod 600 {{ tmp_pass_file }}
-    
-        - name: fetch config files {{ config_dir }}
-          fetch:
-            src: '{{ item }}'
-            dest: "{{ config_dir }}/"
-            flat: yes
-          with_items: '{{ config_files_full_path }}'
+    - name: Allocate a private staging directory for this run
+      delegate_to: localhost
+      become: false
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ config_dir }}"
+      register: config_stage
 
-        - name: set permissions of downloaded files {{ config_dir }}
-          delegate_to: localhost
-          ansible.builtin.file :
-            dest: "{{ config_dir }}"
-            recurse: true
-            mode: g-rwx,o-rwx
-            owner: usadmin
-    
-        - name: encrypt files
-          delegate_to: localhost
-          become: no
-          shell:
-            chdir: '{{ config_dir }}'
-            cmd: gpg -c --batch --yes --passphrase-file ~/.config_pass {{ item }}
-          with_items: '{{ config_files }}'
+    - name: Encrypt each configuration before publishing it
+      when: not ansible_check_mode
+      block:
+        - name: Fetch plaintext into the private staging directory
+          ansible.builtin.fetch:
+            src: "{{ item }}"
+            dest: "{{ config_stage.path }}/"
+            flat: true
+          loop: "{{ config_files_full_path }}"
 
-        - name: remove unencrypted files
+        - name: Encrypt the staged files with the passphrase on standard input
           delegate_to: localhost
-          ansible.builtin.file:
-            path: '{{ config_dir }}/{{ item }}'
-            state: absent
-          with_items: '{{ config_files }}'
+          become: false
+          no_log: true
+          ansible.builtin.command:
+            chdir: "{{ config_stage.path }}"
+            argv: [gpg, --batch, --pinentry-mode, loopback, --passphrase-fd, "0", --symmetric, "{{ item }}"]
+            stdin: "{{ pw }}"
+            creates: "{{ item }}.gpg"
+          loop: "{{ config_files }}"
+
+        - name: Publish only encrypted files
+          delegate_to: localhost
+          become: false
+          ansible.builtin.copy:
+            remote_src: true
+            src: "{{ config_stage.path }}/{{ item }}.gpg"
+            dest: "{{ config_dir }}/{{ item }}.gpg"
+            mode: "0600"
+          loop: "{{ config_files }}"
 
       always:
-        - name: remove temporary pw file
+        - name: Remove this run's staged files even if encryption failed
           delegate_to: localhost
-          run_once: true
-          become: no
+          become: false
           ansible.builtin.file:
-            path: '{{ tmp_pass_file }}'
+            path: "{{ config_stage.path }}"
             state: absent
 
-  roles:
-
-  ## vars: on a play takes a mapping, not a sequence -- every entry here
-  ## was written as "- key: value", a list of one-key mappings, which
-  ## made ansible-playbook --syntax-check refuse this whole file. Written
-  ## as a plain mapping instead; same keys, same values (the two nested
-  ## lists below a key are unaffected -- only the list-of-vars itself was
-  ## wrong).
   vars:
-    config_dir    : "/home/usadmin/configs/{{ inventory_hostname }}"
-    pass_from     : "ansible/vault"
-    tmp_pass_file : "/home/usadmin/.config_pass"
-    config_files_full_path :
-        - /home/us3/lims/bin/listen-config.php
-        - /home/us3/lims/database/utils/db_config.php
-    config_files :
-        - listen-config.php
-        - db_config.php
-    
+    config_dir: "/home/usadmin/configs/{{ inventory_hostname }}"
+    pass_from: "ansible/vault"
+    config_files_full_path:
+      - /home/us3/lims/bin/listen-config.php
+      - /home/us3/lims/database/utils/db_config.php
+    config_files:
+      - listen-config.php
+      - db_config.php

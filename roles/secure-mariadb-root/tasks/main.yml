@@ -54,7 +54,7 @@
 - name: Read the root accounts
   vars:
     ansible_python_interpreter: "{{ mariadb_root_python }}"
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     login_unix_socket: "{{ mariadb_root_socket }}"
     login_user: root
     login_password: "{{ mariadb_root_login_password | default(omit) }}"
@@ -132,7 +132,7 @@
     - name: Drop the root accounts other than root@localhost that have no password
       vars:
         ansible_python_interpreter: "{{ mariadb_root_python }}"
-      community.mysql.mysql_user:
+      ansible.mysql.mysql_user:
         name: root
         host: "{{ item }}"
         state: absent
@@ -157,7 +157,7 @@
         - name: Log in as root with the credentials
           vars:
             ansible_python_interpreter: "{{ mariadb_root_python }}"
-          community.mysql.mysql_query:
+          ansible.mysql.mysql_query:
             login_unix_socket: "{{ mariadb_root_socket }}"
             login_user: root
             login_password: "{{ mariadb_root_login_password | default(omit) }}"

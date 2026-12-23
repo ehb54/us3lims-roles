@@ -2,7 +2,8 @@
 ## dbutils' db_config.php, written from its template on a host that has none. An existing file is left
 ## alone. config-lims-backup runs this, and config-lims-lims runs it too before its uslims_upgrade.php call,
 ## which needs the file on a fresh host (ultrascan-tickets#1464).
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
@@ -11,37 +12,52 @@
 ## rsyncs or domain-update notices at all, and this role's own next check
 ## failed outright demanding a file nothing in the production play created.
 - name: Check if db_config.php already exists
-  stat:
+  ansible.builtin.stat:
     path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
   register: db_config_details
 
-- name: copy db_config.php.template to db_config.php (first install only -- see the check above)
-  ansible.builtin.copy:
-    remote_src: yes
-    src: "{{ user_home }}/us3/lims/database/utils/db_config.php.template"
-    dest: "{{ user_home }}/us3/lims/database/utils/db_config.php"
+- name: Initialize the dbutils configuration without overwriting site edits
+  when: not db_config_details.stat.exists
+  block:
+    - name: Read the installed release template
+      ansible.builtin.slurp:
+        src: "{{ user_home }}/us3/lims/database/utils/db_config.php.template"
+      register: lims_db_config_template
+      no_log: true
+
+    - name: Publish the completed configuration in a single write
+      ansible.builtin.copy:
+        dest: "{{ user_home }}/us3/lims/database/utils/db_config.php"
+        owner: us3
+        group: us3
+        mode: "0600"
+        force: false
+        content: >-
+          {{ lims_db_config_template.content | b64decode
+             | replace('SET_HOSTNAME', hostname)
+             | replace('SET_HOST', 'localhost')
+             | replace('SET_USER', 'root')
+             | replace('SET_EMAIL', admin_email)
+             | replace('SET-us3_branch', us3_branch | default(branch))
+             | replace('SET-sql_branch', sql_branch | default(branch))
+             | replace('SET-dbinst_branch', dbinst_branch | default(branch))
+             | replace('SET-gridctl_branch', gridctl_branch | default(branch))
+             | replace('SET-common_branch', common_branch | default(branch))
+             | replace('SET-webinfo_branch', webinfo_branch | default(branch))
+             | replace('SET-newinst_branch', newinst_branch | default(branch))
+             | replace('SET-utils_branch', utils_branch | default(branch))
+             | replace('SET-airavata_branch', airavata_branch if lims_pre_430 | default(false) | bool and airavata_branch is defined else 'SET-airavata_branch')
+             | replace('"SET_PASSWORD"', "'" ~ root_db_pass ~ "'")
+             | replace("'SET_PASSWORD'", "'" ~ root_db_pass ~ "'") }}
+        validate: /usr/bin/php -l %s
+      diff: false
+      no_log: true
+
+- name: Keep the existing dbutils credentials private
+  ansible.builtin.file:
+    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
     owner: us3
     group: us3
-    mode: '0600'
-  when: not db_config_details.stat.exists
-
-- name: Set db_config.php's site-specific values (first install only)
-  ansible.builtin.replace:
-    path: "{{ user_home }}/us3/lims/database/utils/db_config.php"
-    regexp: "{{ item.regexp }}"
-    replace: "{{ item.replace }}"
-  loop:
-    - { regexp: 'SET_HOSTNAME', replace: "{{ hostname }}" }
-    - { regexp: 'SET_HOST', replace: "localhost" }
-    - { regexp: 'SET_USER', replace: "root" }
-    - { regexp: 'SET_PASSWORD', replace: "{{ root_db_pass }}" }
-    - { regexp: 'SET_EMAIL', replace: "{{ admin_email }}" }
-    - { regexp: 'SET-us3_branch', replace: "{{ us3_branch | default(branch) }}" }
-    - { regexp: 'SET-sql_branch', replace: "{{ sql_branch | default(branch) }}" }
-    - { regexp: 'SET-dbinst_branch', replace: "{{ dbinst_branch | default(branch) }}" }
-    - { regexp: 'SET-gridctl_branch', replace: "{{ gridctl_branch | default(branch) }}" }
-    - { regexp: 'SET-common_branch', replace: "{{ common_branch | default(branch) }}" }
-    - { regexp: 'SET-webinfo_branch', replace: "{{ webinfo_branch | default(branch) }}" }
-    - { regexp: 'SET-newinst_branch', replace: "{{ newinst_branch | default(branch) }}" }
-    - { regexp: 'SET-utils_branch', replace: "{{ utils_branch | default(branch) }}" }
-  when: not db_config_details.stat.exists
+    mode: "0600"
+    state: file
+  when: db_config_details.stat.exists

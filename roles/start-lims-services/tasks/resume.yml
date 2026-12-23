@@ -9,8 +9,9 @@
 
 - name: Reload systemd without the drop-in
   ansible.builtin.systemd:
-    daemon_reload: yes
-  when: lims_resume_dropin is changed
+    daemon_reload: true
+  # The next task must see the restored unit even during failure recovery.
+  when: lims_resume_dropin is changed # noqa: no-handler
 
 - name: Start us3-listen again
   ansible.builtin.service:

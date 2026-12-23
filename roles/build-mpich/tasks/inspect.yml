@@ -1,0 +1,15 @@
+---
+- name: Inspect the installed runtime
+  ansible.builtin.import_tasks: verify.yml
+
+- name: Read the last successful build identifier
+  ansible.builtin.command: cat /usr/lib64/mpich/.lims-build
+  register: mpich_previous
+  changed_when: false
+  failed_when: false
+
+- name: Determine whether the installed runtime matches the requested build
+  ansible.builtin.set_fact:
+    mpich_build_current: >-
+      {{ mpich_previous.rc == 0 and mpich_previous.stdout == mpich_build_id
+         and mpich_runtime_valid | bool }}

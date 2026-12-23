@@ -1,0 +1,21 @@
+---
+- name: Read the controller date for report paths
+  ansible.builtin.command: date +%Y-%m-%d
+  register: local_date
+  changed_when: false
+  delegate_to: localhost
+  become: false
+
+# Keep the checked-out branch and its configured upstream. A git module
+# checkout with a fixed repository and version would change that contract.
+- name: Update dbutils from the site's configured upstream
+  when: update_git is true
+  become: true
+  become_user: us3
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    chdir: /home/us3/lims/database/utils
+    cmd: git pull --ff-only
+  environment:
+    LC_ALL: C
+  register: report_update
+  changed_when: report_update.rc == 0 and 'Already up to date.' not in report_update.stdout

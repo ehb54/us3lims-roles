@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Refresh desktop launchers in existing user profiles.
+  role_name: update_users_dotlocal

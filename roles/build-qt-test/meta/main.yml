@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Exercise the legacy Qt 5 test build.
+  role_name: build_qt_test

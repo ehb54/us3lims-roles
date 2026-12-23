@@ -1,0 +1,27 @@
+---
+- name: Check the MPICH tools, headers and shared library
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+    get_checksum: false
+  loop:
+    - /usr/lib64/mpich/bin/mpiexec
+    - /usr/lib64/mpich/bin/mpicc
+    - /usr/include/mpich-x86_64/mpi.h
+    - /usr/lib64/mpich/lib/libmpi.so
+  register: mpich_files
+
+- name: Check the installed MPICH version
+  ansible.builtin.command: /usr/lib64/mpich/bin/mpichversion
+  register: mpich_installed
+  changed_when: false
+  failed_when: false
+
+- name: Check the requested MPICH version and required runtime files
+  ansible.builtin.set_fact:
+    mpich_runtime_valid: >-
+      {{ mpich_files.results | rejectattr('stat.exists') | list | length == 0
+         and mpich_installed.rc == 0
+         and (mpich_version is not match('^v?[0-9]+[.][0-9]+[.][0-9]+$')
+              or mpich_installed.stdout is search('(?m)^MPICH Version:\s+' ~
+                 (mpich_version | regex_replace('^v', '') | regex_escape) ~ '\s*$')) }}

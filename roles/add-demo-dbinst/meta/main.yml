@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Import the legacy Demo database and initialize its users.
+  role_name: add_demo_dbinst

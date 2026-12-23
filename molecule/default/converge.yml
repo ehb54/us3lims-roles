@@ -1,0 +1,51 @@
+---
+- name: Converge database provisioning, dbutils and interrupted maintenance
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Derive the release profile using the production checkout gate
+      ansible.builtin.include_role:
+        name: release-gate
+        tasks_from: checkouts.yml
+
+    - name: Require the intended release profile
+      ansible.builtin.assert:
+        that: (lims_pre_430 | bool) == ('el8-' in inventory_hostname)
+
+    - name: Validate fixture administrators
+      ansible.builtin.include_role:
+        name: config-lims-admin
+        tasks_from: validate.yml
+
+    - name: Provision the selected account without removing existing groups
+      ansible.builtin.include_role:
+        name: config-lims-admin
+        tasks_from: accounts.yml
+      vars:
+        lims_admin_fresh: true
+        lims_initial_admins: "{{ lims_admin_public_keys.keys() | list }}"
+
+    - name: Render the platform desktop launchers
+      ansible.builtin.include_role:
+        name: config-lims-gui
+        tasks_from: desktops.yml
+
+    - name: Render the current release instance base
+      ansible.builtin.include_role:
+        name: config-lims-dbinst-base
+      when: not lims_pre_430 | bool
+
+    - name: Recover an interrupted schedule
+      ansible.builtin.include_role:
+        name: lims_maintenance
+        tasks_from: recover.yml
+
+    - name: Provision accounts, schemas and grants
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: provision.yml
+
+    - name: Configure dbutils
+      ansible.builtin.include_role:
+        name: config-lims-backup
+        tasks_from: db-config.yml

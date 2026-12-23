@@ -169,7 +169,7 @@
     ## Later runs find the block by its marker, so don't change the marker. The block must not
     ## start with "# Gary's settings", or the task above could match it and remove it every run.
     marker: "# {mark} ANSIBLE MANAGED BLOCK: Gary's settings (config-lims-database)"
-    insertafter: '^\[mysqld\]'
+    insertafter: "^\\[mysqld\\]"
     block: |
       skip-external-locking
       skip-name-resolve

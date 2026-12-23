@@ -1,11 +1,12 @@
 ---
 # initial qt6 playbook
-- hosts: 
+- name: Install Qt 6 on selected hosts
+  hosts: qt_targets
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
 #  - name: System details
 #    debug: msg="{{ item }}"
@@ -18,92 +19,80 @@
 ## cli example, but double check esp. user_home, us3_branch & optimization
 ## ansible-playbook install-qt6-playbook.yml -e "optimization='-march=native'" -e "qt_force_rebuild=1" -e "run=1"
 
-  - name: Usage
-    ansible.builtin.debug:
-      msg: "\
-      Options:\n\
-      -e \"run=1\"                : actually run the build roles, otherwise, just gleaned info is displayed\n\
-      -e \"optimization='X'\"     : set optimization level. X contains your desired optimization flags (e.g. -m64,-march=native)\n\
-      _________________________ : note that VMs may need -m64 as on some vm hosts -march=native fails\n\
-      -e \"qt_force_rebuild=1\"   : recommended unless you *know* your qt,qwt & ultrascan are all compiled correctly\n\
-      "
-  - name: validate optimization
-    fail:
-      msg: "use -e \"optimization='X'\" where X contains your desired optimization flags (-m64,-march=native)"
-    when: optimization is not defined and run is defined
+    - name: Usage
+      ansible.builtin.debug:
+        msg: |
+          Options:
+          -e "run=1"                : actually run the build roles, otherwise, just gleaned info is displayed
+          -e "optimization='X'"     : set optimization level. X contains your desired optimization flags (e.g. -m64,-march=native)
+          _________________________ : note that VMs may need -m64 as on some vm hosts -march=native fails
+          -e "qt_force_rebuild=1"   : recommended unless you *know* your qt,qwt & ultrascan are all compiled correctly
+    - name: Validate optimization
+      ansible.builtin.fail:
+        msg: "use -e \"optimization='X'\" where X contains your desired optimization flags (-m64,-march=native)"
+      when: optimization is not defined and run is defined
 
-  - name: set powertools / crb
-    set_fact:
-      powertools: "crb"
-    when: ansible_facts['distribution_major_version'] == '9'
+    - name: Set powertools / crb
+      ansible.builtin.set_fact:
+        powertools: "crb"
+      when: ansible_facts['distribution_major_version'] == '9'
 
-  - name: set powertools / crb
-    set_fact:
-      powertools: "powertools"
-    when: ansible_facts['distribution_major_version'] == '8'
+    - name: Set powertools / crb
+      ansible.builtin.set_fact:
+        powertools: "powertools"
+      when: ansible_facts['distribution_major_version'] == '8'
 
-  - name: get qtinfo
-    shell: grep QTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $2 }'
-    register: qtinfo
+    - name: Collect installed software versions
+      ansible.builtin.import_tasks: tasks/installed-versions.yml
 
-  - name: get qwtinfo
-    shell: grep QWTDIR /etc/modulefiles/ultrascan/gui-build | awk -F- '{ print $4 }'
-    register: qwtinfo
-
-  - name: get mysqlversion
-    shell: 'if [ -e /bin/mysql ]; then mysql --version ; else echo "no /bin/mysql found"; fi'
-    register: mysqlinfo
-
-  - name: get opensslversion
-    shell: openssl version
-    register: opensslinfo
-
-  - name: get phpversion
-    shell: 'if [ -e /usr/bin/php ]; then php -v ; else echo "no /usr/bin/php found"; fi'
-    register: phpinfo
-
-  - name: get mpi version
-    shell: if [ -e /etc/modulefiles/mpi/mpich-x86_64 ]; then cmd=`egrep 'prepend-path\s+PATH\s+' /etc/modulefiles/mpi/mpich-x86_64 | awk '{ print $3 }'` && $cmd/mpicc -v; else echo 'no /etc/modulefiles/mpi/x86_64 found'; fi
-    register: mpiinfo
-
-  - name: set facts
-    set_fact:
-      qt_version_ref:  "{{ qtinfo.stdout_lines[0] }}"
-      qwt_version_ref: "{{ qwtinfo.stdout_lines[0] }}"
-      os_version:  "{{ ansible_distribution }} {{ ansible_distribution_version }}"
-      mysql_version: "{{ mysqlinfo.stdout_lines[0] }}"
-      openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
-      php_version: "{{ phpinfo.stdout_lines[0] }}"
-      mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
-  - debug: msg="os_version {{ os_version }}\nqt_version_ref {{ qt_version_ref }}\nqwt_version_ref {{ qwt_version_ref }}\nmysql_version {{ mysql_version }}\nopenssl_version {{ openssl_version }}\nphp_version {{ php_version }}\nmpi_version {{ mpi_version }}"
-
-  - name: "check disk space"
-    shell: df -h
-    register: dfinfo
-  - debug: var=dfinfo.stdout_lines
-
-  - name: exit if not run
-    meta: end_play
-    when: run is not defined
+    - name: Set facts
+      ansible.builtin.set_fact:
+        qt_version_ref: "{{ qtinfo.stdout_lines[0] }}"
+        qwt_version_ref: "{{ qwtinfo.stdout_lines[0] }}"
+        os_version: "{{ ansible_distribution }} {{ ansible_distribution_version }}"
+        mysql_version: "{{ mysqlinfo.stdout_lines[0] }}"
+        openssl_version: "{{ opensslinfo.stdout_lines[0] }}"
+        php_version: "{{ phpinfo.stdout_lines[0] }}"
+        mpi_version: "{{ mpiinfo.stdout_lines[0] }}"
+    - name: Report installed software versions
+      ansible.builtin.debug:
+        msg: |-
+          os_version {{ os_version }}
+          qt_version_ref {{ qt_version_ref }}
+          qwt_version_ref {{ qwt_version_ref }}
+          mysql_version {{ mysql_version }}
+          openssl_version {{ openssl_version }}
+          php_version {{ php_version }}
+          mpi_version {{ mpi_version }}
+    - name: "Check disk space"
+      ansible.builtin.command: df -h
+      changed_when: false
+      register: dfinfo
+    - name: Show disk usage output
+      ansible.builtin.debug:
+        var: dfinfo.stdout_lines
+    - name: Exit if not run
+      ansible.builtin.meta: end_play
+      when: run is not defined
 
   roles:
   # lims-gui updates the desktop apps for the new path
     - build-qt6
     - build-qwt
     - add-modulefile-home-gui-qt6
-    
+
   ## vars: on a play takes a mapping, not a sequence -- every entry here
   ## was written as "- key: value", a list of one-key mappings, which
   ## made ansible-playbook --syntax-check refuse this whole file. Written
   ## as a plain mapping instead; same keys, same values.
   vars:
-    comp_opt:                   "{{ optimization }}"
-    qt_major_version:           "6.9"
-    qt_version:                 "6.9.3"
-    qwt_version:                "6.3.0"
+    comp_opt: "{{ optimization }}"
+    qt_major_version: "6.9"
+    qt_version: "6.9.3"
+    qwt_version: "6.3.0"
     cores_for_parallel_compile: "{{ ansible_processor_vcpus }}"
-    gcc_toolset_version:        13
+    gcc_toolset_version: 13
 
-    slurm_cores :               "{{ ansible_processor_vcpus }}"
-    slurm_sbatch_extras : ""
+    slurm_cores: "{{ ansible_processor_vcpus }}"
+    slurm_sbatch_extras: ""
     # slurm_sbatch_extras : "#SBATCH -O\n"

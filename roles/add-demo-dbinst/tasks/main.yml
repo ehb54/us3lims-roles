@@ -1,29 +1,43 @@
 ---
 # tasks file for install-demo-dbinst
-- set_fact:
+- name: Default the home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
-- name: copy over demo data to ~us3/lims/database/utils/dbmigrate
+- name: Copy over demo data to ~us3/lims/database/utils/dbmigrate
   ansible.builtin.copy:
     src: export-full-uslims4.aucsolutions.com.tar
     dest: "{{ user_home }}/us3/lims/database/utils/dbmigrate/export-full-uslims4.aucsolutions.com.tar"
     owner: us3
     group: us3
-    mode: '0644'
+    mode: "0644"
 
-- name: import data
+- name: Import data
+  # The prompt count varies by dbutils revision. A closed pipe from PHP
+  # normally terminates yes with SIGPIPE. Always propagate PHP's own exit.
   ansible.builtin.shell:
     chdir: "{{ user_home }}/us3/lims/database/utils/dbmigrate"
-    cmd: "yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims4.aucsolutions.com {{ hostname }} {{ ipaddr_ext }}"
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      yes | php -d mysqli.allow_local_infile=On stage3_import_databases.php uslims4.aucsolutions.com {{ hostname | quote }} {{ ipaddr_ext | quote }}
+      status=("${PIPESTATUS[@]}")
+      (( status[1] == 0 )) || exit "${status[1]}"
+      (( status[0] == 0 || status[0] == 141 ))
+  register: demo_import
+  changed_when: demo_import.rc == 0
 
-- name: update passwords
-  ansible.builtin.shell:
+- name: Update passwords
+  ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/database/utils"
     cmd: "php uslims_people.php --update --db uslims3_Demo"
+  register: demo_passwords
+  changed_when: demo_passwords.rc == 0
 
-- name: run ~us3/lims/bin/set_cluster_authorizations.php uslims3_Demo updatepeople
-  ansible.builtin.shell:
+- name: Run ~us3/lims/bin/set_cluster_authorizations.php uslims3_Demo updatepeople
+  ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/bin"
     cmd: "php set_cluster_authorizations.php uslims3_Demo updatepeople"
-
+  register: demo_assignments
+  changed_when: demo_assignments.rc == 0

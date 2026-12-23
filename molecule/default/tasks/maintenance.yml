@@ -1,0 +1,115 @@
+---
+# Exercise both paths through the real maintenance block. Only the external
+# queue, inactive systemd unit and dbutils command are fixtures.
+- name: Prepare a schedule with active, disabled and unrelated jobs
+  ansible.builtin.copy:
+    dest: /etc/crontab
+    mode: "0644"
+    content: |
+      * * * * * us3 php /opt/gridctl.php
+      #* * * * * us3 php /opt/update_notice.php
+      * * * * * root /opt/other
+
+- name: Provide the fixture systemd directory
+  ansible.builtin.file:
+    path: /etc/systemd/system
+    state: directory
+    mode: "0755"
+
+- name: Provide an inactive listener and a controllable queue
+  ansible.builtin.copy:
+    dest: "{{ item.path }}"
+    content: "{{ item.body }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: /etc/systemd/system/us3-listen.service
+      mode: "0644"
+      body: "KillMode=process\n"
+    - path: /usr/local/bin/systemctl
+      mode: "0755"
+      body: |
+        #!/bin/sh
+        [ "$*" = "is-active us3-listen" ] || exit 1
+        echo inactive
+        exit 3
+    - path: /usr/local/bin/squeue
+      mode: "0755"
+      body: |
+        #!/bin/sh
+        if [ ! -f /tmp/fixture-idle ]; then echo '42 us3 RUNNING job'; fi
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Read the original schedule
+  ansible.builtin.slurp:
+    src: /etc/crontab
+  register: original
+
+- name: Exercise the busy guard and recovery after a failed apply
+  vars:
+    lims_maintenance_operation: host
+    lims_idle_keep_unit: true
+    www_base: /srv/www/htdocs
+  environment:
+    PATH: /usr/local/bin:/usr/bin:/bin
+  block:
+    - name: Attempt maintenance with a queued job
+      ansible.builtin.include_role:
+        name: lims_maintenance
+
+    - name: Check whether the command ran while busy
+      ansible.builtin.stat:
+        path: /tmp/cron-during-apply
+      register: busy_marker
+
+    - name: Require the command to be skipped for a busy queue
+      ansible.builtin.assert:
+        that:
+          - lims_host_busy | bool
+          - lims_maintenance_result is skipped
+          - not busy_marker.stat.exists
+          - lims_upgrade_not_run | length == 1
+
+    - name: Clear the fixture queue
+      ansible.builtin.copy:
+        dest: /tmp/fixture-idle
+        content: ""
+        mode: "0600"
+
+    - name: Exercise restoration when the idle host fails during apply
+      block:
+        - name: Apply with an empty queue
+          ansible.builtin.include_role:
+            name: lims_maintenance
+
+        - name: Fail if the command failure was lost
+          ansible.builtin.fail:
+            msg: Expected a failed dbutils operation
+      rescue:
+        - name: Require the simulated dbutils failure
+          ansible.builtin.assert:
+            that: "'fixture failure' in ansible_failed_result.msg"
+
+- name: Require the grant repair only on releases with modern dbutils
+  ansible.builtin.stat:
+    path: /tmp/fixture-grants
+  register: grant_marker
+  failed_when: grant_marker.stat.exists != (not lims_pre_430 | bool)
+
+- name: Read what the command saw and what the installer restored
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: [/tmp/cron-during-apply, /etc/crontab]
+  register: schedules
+
+- name: Verify only the active LIMS job was suspended and all entries were restored
+  ansible.builtin.assert:
+    that:
+      - schedules.results[0].content | b64decode == '#' ~ (original.content | b64decode)
+      - schedules.results[1].content == original.content
+
+- name: Require successful cleanup of the maintenance snapshot
+  ansible.builtin.stat:
+    path: /etc/crontab.pre-upgrade-idle
+  register: restored
+  failed_when: restored.stat.exists

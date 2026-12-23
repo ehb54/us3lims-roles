@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Select and validate the MPI environment for local jobs.
+  role_name: config_lims_mpi_runtime

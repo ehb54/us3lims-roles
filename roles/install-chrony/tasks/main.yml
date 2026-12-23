@@ -2,24 +2,21 @@
 # tasks file for install-chrony
 
 - name: Install chrony (ntp)  RedHat
-  yum:
+  ansible.builtin.yum:
     name:
       - chrony
     state: present
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky" 
+  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install chrony (ntp)  Debain
-  apt:
+  ansible.builtin.apt:
     name:
       - chrony
     state: present
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Enable chronyd
-  service:
-    name : chronyd
-    enabled: yes
+  ansible.builtin.service:
+    name: chronyd
+    enabled: true
     state: started
-    
-    
-     

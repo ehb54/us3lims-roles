@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Upgrade PHP with service and version checks.
+  role_name: upgrade_lims_php

@@ -1,4 +1,4 @@
-packages: 
+packages:
         - git
         - openssl
         - gcc-c++

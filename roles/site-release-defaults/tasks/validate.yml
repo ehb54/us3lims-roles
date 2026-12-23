@@ -1,0 +1,64 @@
+---
+# Report field names only. The lookup never becomes a loop label or a fact.
+- name: Require site credentials without displaying their values
+  ansible.builtin.assert:
+    that:
+      - value is string
+      - value | trim | length > 0
+      - value is not search('[\r\n]')
+      - >-
+        not item.endswith('_db_pass') or
+        ("'" not in value and '\\' not in value and '"' not in value)
+      - item != 'postfix_relay_smtp_user' or value is not search('[:\s]')
+      - value is not match('^(foobar-|put_app_password_here$)')
+    fail_msg: "Set {{ item }} in encrypted site variables and replace example credentials."
+    quiet: true
+  vars:
+    value: "{{ lookup('ansible.builtin.vars', item, default='') }}"
+  loop:
+    - us3_db_pass
+    - root_db_pass
+    - admins_db_pass
+    - gbl_db_pass
+    - us3php_db_pass
+    - limsadmin_db_pass
+    - postfix_relay_smtp_user
+    - postfix_relay_smtp_password
+
+- name: Validate deployment choices against the server profile
+  ansible.builtin.assert:
+    that:
+      - self_signed is string and self_signed in ['yes', 'no']
+      - postfix_relay_smtp_port | string is match('^[0-9]+$')
+      - >-
+        [submit_localonly, submit_remoteonly | default(false), submit_localandremote | default(false)]
+        | map('string') | map('lower') | difference(['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']) | length == 0
+      - rtunnel_service_enabled | string | lower in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
+      - rtunnel_service_state in ['started', 'stopped']
+      - postfix_relay_smtp_port | int > 0 and postfix_relay_smtp_port | int <= 65535
+      - >-
+        (not rtunnel_service_enabled | bool and rtunnel_service_state == 'stopped') or
+        (rtunnel_service_port | string is match('^[0-9]+$') and 0 < rtunnel_service_port | int <= 65535)
+      - slurm_cores | string is match('^[0-9]+$')
+      - cores_for_parallel_compile | string is match('^[0-9]+$')
+      - slurm_cores | int > 0 and slurm_cores | int <= ansible_processor_vcpus | int
+      - cores_for_parallel_compile | int > 0
+      - us3_db_name == 'newus3' and gbl_db_name == 'gfac'
+      - >-
+        NO_LIMS | default(false) | bool or
+        [submit_localonly | bool, submit_remoteonly | default(false) | bool,
+         submit_localandremote | default(false) | bool] | select | list | length == 1
+    fail_msg: Check TLS selection, relay and tunnel ports, CPU counts, schema names and submission mode.
+    quiet: true
+
+- name: Require explicit LIMS database names for bulk cluster updates
+  ansible.builtin.assert:
+    that:
+      - lims_update_people_databases is sequence
+      - lims_update_people_databases is not string and lims_update_people_databases is not mapping
+      - lims_update_people_databases | reject('string') | list | length == 0
+      - lims_update_people_databases | reject('match', '^uslims3_[A-Za-z0-9_]{1,56}$') | list | length == 0
+      - lims_update_people_databases | map('lower') | intersect(['uslims3_newlims', 'uslims3_global']) | length == 0
+      - not NO_LIMS | default(false) | bool or lims_update_people_databases | length == 0
+    fail_msg: Supply a list of individual uslims3_ instance databases for a LIMS installation.
+    quiet: true

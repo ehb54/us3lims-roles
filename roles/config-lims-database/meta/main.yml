@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Provision MariaDB accounts, schemas and grants.
+  role_name: config_lims_database

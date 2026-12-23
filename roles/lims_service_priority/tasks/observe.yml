@@ -1,0 +1,23 @@
+---
+- name: Inspect the running service
+  ansible.builtin.systemd_service:
+    name: "{{ lims_service_priority_unit }}"
+  register: lims_service_priority_service
+
+- name: Refuse a conflicting unit override or missing main process
+  ansible.builtin.assert:
+    that:
+      - lims_service_priority_service.status.Nice == lims_service_priority_nice | string
+      - lims_service_priority_service.status.MainPID | int > 0
+    fail_msg: "Check the effective {{ lims_service_priority_unit }} unit, its overrides and MainPID."
+    quiet: true
+
+- name: Read the kernel priority of the main process
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts.python.executable }}"
+      - -c
+      - import os, sys; print(os.getpriority(os.PRIO_PROCESS, int(sys.argv[1])))
+      - "{{ lims_service_priority_service.status.MainPID }}"
+  register: lims_service_priority_live
+  changed_when: false

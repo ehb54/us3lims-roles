@@ -1,7 +1,0 @@
----
-- name: Converge
-  hosts: all
-  tasks:
-    - name: "Include config-lims-admin"
-      include_role:
-        name: "config-lims-admin"

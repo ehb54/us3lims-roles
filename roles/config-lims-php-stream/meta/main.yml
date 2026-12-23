@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Select the PHP module stream.
+  role_name: config_lims_php_stream

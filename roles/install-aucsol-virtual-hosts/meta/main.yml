@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure AUC Solutions virtual hosts and certificates.
+  role_name: install_aucsol_virtual_hosts

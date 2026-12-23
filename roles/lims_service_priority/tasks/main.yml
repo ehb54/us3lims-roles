@@ -1,0 +1,65 @@
+---
+- name: Apply the service priority without replacing the vendor unit
+  vars:
+    lims_service_priority_nice: "{{ -10 if lims_service_priority_unit == 'mariadb' else 10 }}"
+    lims_service_priority_dir: "/etc/systemd/system/{{ lims_service_priority_unit }}.service.d"
+  block:
+    - name: Ensure the service drop-in directory exists
+      ansible.builtin.file:
+        path: "{{ lims_service_priority_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Configure only the service priority
+      ansible.builtin.copy:
+        dest: "{{ lims_service_priority_dir }}/nice.conf"
+        content: |
+          [Service]
+          Nice={{ lims_service_priority_nice }}
+        owner: root
+        group: root
+        mode: "0644"
+      register: lims_service_priority_file
+
+    - name: Read the priority systemd has loaded
+      ansible.builtin.systemd_service:
+        name: "{{ lims_service_priority_unit }}"
+      changed_when: false
+      check_mode: false
+      register: lims_service_priority_loaded
+
+    - name: Reload changed or previously unapplied unit settings
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: lims_service_priority_file is changed or lims_service_priority_loaded.status.Nice != lims_service_priority_nice | string
+
+    - name: Keep the service enabled and running
+      ansible.builtin.systemd_service:
+        name: "{{ lims_service_priority_unit }}"
+        enabled: true
+        state: started
+
+    # A failed restart can leave a correct file and an old process. Check
+    # the running process as well, including on an otherwise unchanged run.
+    - name: Check the live service priority
+      ansible.builtin.include_tasks: observe.yml
+      when: not ansible_check_mode
+
+    - name: Apply a pending priority change to the running process
+      when: not ansible_check_mode and lims_service_priority_live.stdout != lims_service_priority_nice | string
+      block:
+        - name: Restart the service with the new priority
+          ansible.builtin.systemd_service:
+            name: "{{ lims_service_priority_unit }}"
+            state: restarted
+
+        - name: Confirm the priority after restart
+          ansible.builtin.include_tasks: observe.yml
+
+    - name: Require the process to have the configured priority
+      ansible.builtin.assert:
+        that: lims_service_priority_live.stdout == lims_service_priority_nice | string
+        fail_msg: "{{ lims_service_priority_unit }} did not start with Nice={{ lims_service_priority_nice }}."
+      when: not ansible_check_mode

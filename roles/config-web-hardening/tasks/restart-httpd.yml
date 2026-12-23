@@ -14,7 +14,7 @@
 #         after which systemd kills httpd); the listening sockets are closed meanwhile.
 
 # the service module cannot send a signal; systemctl kill only signals the running main process
-- name: Restart httpd with SIGHUP  # noqa: command-instead-of-module
+- name: Restart httpd with SIGHUP # noqa: command-instead-of-module
   ansible.builtin.command: systemctl kill --kill-who=main --signal=HUP httpd
   changed_when: true
   when: web_hardening_restart_how == 'hup'

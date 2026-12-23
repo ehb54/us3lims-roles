@@ -1,0 +1,20 @@
+---
+- name: Create the site administrators
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: wheel
+    append: true
+    state: present
+    home: "{{ user_home }}/{{ item }}"
+  loop: "{{ lims_initial_admins }}"
+  when: lims_admin_fresh | bool
+
+- name: Install each administrator's public key
+  ansible.posix.authorized_key:
+    user: "{{ item }}"
+    key: >-
+      {{ lims_admin_public_keys[item] if lims_admin_public_keys is defined
+         else lookup('ansible.builtin.file', item) }}
+  loop: "{{ lims_initial_admins }}"
+  when: lims_admin_fresh | bool
+  no_log: true

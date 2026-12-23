@@ -1,0 +1,19 @@
+---
+- name: Check the crontab snapshot for this operation
+  ansible.builtin.stat:
+    path: "{{ lims_cron_snapshot }}"
+  register: lims_saved_cron
+
+- name: Restore the original crontab before resuming the listener
+  ansible.builtin.copy:
+    src: "{{ lims_cron_snapshot }}"
+    dest: /etc/crontab
+    remote_src: true
+    mode: preserve
+  when: lims_saved_cron.stat.exists
+
+- name: Remove the snapshot only after successful restoration
+  ansible.builtin.file:
+    path: "{{ lims_cron_snapshot }}"
+    state: absent
+  when: lims_saved_cron.stat.exists

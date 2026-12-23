@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install Microsoft core fonts.
+  role_name: install_msttcore_fonts

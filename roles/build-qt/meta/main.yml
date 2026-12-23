@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build the Qt 5 libraries for UltraScan.
+  role_name: build_qt

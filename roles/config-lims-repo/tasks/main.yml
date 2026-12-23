@@ -1,15 +1,23 @@
 ---
-# using dnf in a shell because we want the power tools repo to be persistent for epel
-# (Rocky and Alma report os_family RedHat, so test the distribution; RHEL and Oracle Linux enable theirs in the play)
-- name: enable power tool for epel
-  shell: dnf config-manager --set-enabled {{ powertools }}
-  changed_when: false
-  when: (ansible_facts['distribution'] == "CentOS" and ansible_facts['distribution_major_version'] == "8") or ansible_facts['distribution'] in ['Rocky', 'AlmaLinux']
+- name: Persist the development repository on compatible EL hosts
+  when: ansible_facts.distribution in ['Rocky', 'AlmaLinux', 'CentOS']
+  block:
+    - name: Read the enabled repository IDs
+      ansible.builtin.command: dnf -q repolist --enabled
+      register: lims_repo_list
+      changed_when: false
+      check_mode: false
 
-- name: install epel via greeling's role
-  include_role:
-          name: geerlingguy.repo-epel
-          tasks_from: main
+    - name: Enable the development repository when absent
+      ansible.builtin.command:
+        argv: [dnf, config-manager, --set-enabled, "{{ powertools }}"]
+      when: powertools not in lims_repo_list.stdout.split()
+      changed_when: true
+
+- name: Install epel via greeling's role
+  ansible.builtin.include_role:
+    name: geerlingguy.repo-epel
+    tasks_from: main
   # Oracle Linux 10+ uses Oracle's EPEL mirror (oracle-epel-release-elN, see the play's pre_tasks):
   # Fedora's EPEL 10 is built against a newer RHEL minor than the OL base
   when: not (ansible_facts['distribution'] == 'OracleLinux' and (ansible_facts['distribution_major_version'] | int) >= 10)

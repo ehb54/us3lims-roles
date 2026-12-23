@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Manage the reverse tunnel as a systemd service.
+  role_name: install_reverse_tunnel_service

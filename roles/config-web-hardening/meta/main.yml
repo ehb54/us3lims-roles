@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Apply LIMS web server hardening settings.
+  role_name: config_web_hardening

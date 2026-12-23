@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install the VNC server for EL10.
+  role_name: install_vncserver_el10

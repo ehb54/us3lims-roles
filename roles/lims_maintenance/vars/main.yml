@@ -1,0 +1,16 @@
+---
+# These paths also identify an interrupted operation on the next run.
+lims_maintenance_snapshots:
+  preflight: /etc/crontab.pre-upgrade-preflight
+  host: /etc/crontab.pre-upgrade-idle
+  demo: /etc/crontab.pre-upgrade-idle-demo
+lims_maintenance_caller: "{{ 'install-demo-dbinst' if lims_maintenance_operation == 'demo' else 'config-lims-lims' }}"
+lims_maintenance_jobs:
+  - gridctl(?:_pro|_dev)?
+  - cluster_status
+  - update_notice
+  - listen
+  - jobmonitor
+  - dispatch_heartbeat_check
+  - uslims_daily_backup
+  - uslims_daily_rsync

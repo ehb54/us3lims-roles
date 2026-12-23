@@ -2,51 +2,45 @@
 # tasks file for install-vncserver
 
 - name: Install tigervnc-server for RedHat
-  yum:
+  ansible.builtin.yum:
     name:
       - xorg-x11-fonts-Type1
       - tigervnc-server
       - tigervnc-server-module
       - tigervnc
     state: present
-  when: ( ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky" ) and
-        ( vncserver is not defined or vncserver == "tiger" )
+  when: ( ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky" ) and ( vncserver is not defined or vncserver == "tiger" )
 
 - name: Install tigervnc-server for Debian
-  apt:
+  ansible.builtin.apt:
     name:
       - tigervnc-standalone-server
       - tigervnc-xorg-extension
       - tigervnc-viewer
     state: present
-  when: ansible_facts['os_family'] == "Debian" and
-        ( vncserver is not defined or vncserver == "tiger" )
+  when: ansible_facts['os_family'] == "Debian" and ( vncserver is not defined or vncserver == "tiger" )
 
 - name: Install tightvnc-server for Debian
-  apt:
+  ansible.builtin.apt:
     name:
       - xfce4
       - xfce4-goodies
       - tightvncserver
     state: present
-  when: ansible_facts['os_family'] == "Debian" and
-        vncserver is defined and
-        vncserver == "tight"
-        
+  when: ansible_facts['os_family'] == "Debian" and vncserver is defined and vncserver == "tight"
+
 - name: Install tightvnc-server for RedHat
-  fail:
+  ansible.builtin.fail:
     msg: "We do not have ansible tasks configured for installing tightvnc server on RedHat based systems. We suggest you set the variable vncserver: tiger"
-  when: ansible_facts['os_family'] == "Debian" and
-        vncserver is defined and
-        vncserver == "tight"
-        
+  when: ansible_facts['os_family'] == "Debian" and vncserver is defined and vncserver == "tight"
+
 - name: Add group 'vncusers'
   ansible.builtin.group:
     name: vncusers
     state: present
 
 - name: Copy over vncadmin
-  copy:
+  ansible.builtin.copy:
     src: vncadmin
     dest: /usr/sbin/vncadmin
     mode: u=rx
@@ -54,7 +48,7 @@
     group: root
 
 - name: Copy over vncctl
-  copy:
+  ansible.builtin.copy:
     src: vncctl
     dest: /usr/bin/vncctl
     mode: u=rwx,g=rx,o=rx
@@ -62,7 +56,7 @@
     group: root
 
 - name: Copy over vncctl to sudoers.d
-  copy:
+  ansible.builtin.copy:
     src: vncctl.sudoers.d
     dest: /etc/sudoers.d/vncctl
     # 0440: visudo -c rejects a sudoers file with any other mode (ultrascan-tickets#1311)
@@ -87,17 +81,13 @@
 ## run under this marker must not re-register VNC access for an admin an
 ## operator already removed.
 - name: Add admin users to vnc (fresh install only -- see the checks above)
-  command:
+  ansible.builtin.command:
     cmd: /usr/sbin/vncadmin add {{ item }}
-  with_items:
-    - demeler
-    - alexey
-    - ehb
-    - saeed
+  loop: "{{ lims_initial_admins }}"
   register: lims_vnc_admin_add
   # a user registered by an earlier, partly failed run is already done
   failed_when: lims_vnc_admin_add.rc != 0 and 'is already defined' not in lims_vnc_admin_add.stderr
-  ignore_errors: yes
+  changed_when: lims_vnc_admin_add.rc == 0
   when: lims_admin_fresh | bool
 
 ## Written here, not by config-lims-admin: this role runs after it in the
@@ -111,7 +101,7 @@
     state: touch
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when:
     - not lims_admin_accounts_provisioned.stat.exists
     - not (lims_pre_430 | default(false) | bool and lims_admin_global_config_existed_already.stat.exists)

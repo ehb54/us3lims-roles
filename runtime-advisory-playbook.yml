@@ -43,7 +43,7 @@
     runtime_advisory_action: enable
     runtime_advisory_models: ""
     runtime_advisory_utils_dir: /home/us3/lims/database/utils
-    runtime_advisory_families: [ 2DSA, GA, PCSA ]
+    runtime_advisory_families: [2DSA, GA, PCSA]
     runtime_advisory_drop_table: false
     runtime_advisory_export_names: false
     runtime_advisory_export_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/runtime-advisory"
@@ -57,8 +57,7 @@
         that:
           - ansible_limit is defined
           - ansible_limit | length > 0
-          - ansible_limit | regex_findall('[^,:]+') | map('trim') | map('regex_replace', '^[!&]', '')
-            | select('in', [ 'all', '*' ]) | list | length == 0
+          - ansible_limit | regex_findall('[^,:]+') | map('trim') | map('regex_replace', '^[!&]', '') | select('in', [ 'all', '*' ]) | list | length == 0
           # a pattern such as '~.*' can still select every host
           - groups['all'] | length == 1 or ansible_play_hosts_all | length < groups['all'] | length
           - runtime_advisory_action in [ 'enable', 'disable', 'status', 'export', 'remove' ]
@@ -178,7 +177,7 @@
             src: "{{ runtime_advisory_stage.path }}/export/{{ item }}"
             dest: "{{ runtime_advisory_export_dir }}/{{ runtime_advisory_date.stdout }}/{{ inventory_hostname }}/{{ item }}"
             flat: true
-          loop: [ records.tsv, outcomes.tsv, manifest.json ]
+          loop: [records.tsv, outcomes.tsv, manifest.json]
           when: runtime_advisory_exporting
 
         - name: Run uslims_runtime_advisory.php
@@ -204,7 +203,7 @@
         - name: Fail when the tool refused or failed
           ansible.builtin.fail:
             msg: "uslims_runtime_advisory.php exited {{ runtime_advisory_run.rc }}; see its report above"
-          when: runtime_advisory_action != 'export' and runtime_advisory_run.rc not in [ 0, 2 ]
+          when: runtime_advisory_action != 'export' and runtime_advisory_run.rc not in [0, 2]
 
       always:
         - name: Remove the staging directory

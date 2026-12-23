@@ -1,0 +1,37 @@
+---
+- name: Prepare a disposable server with synthetic release files
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for the database socket
+      ansible.builtin.wait_for:
+        path: /var/lib/mysql/mysql.sock
+        timeout: 60
+
+    - name: Require an obsolete hostname account on the running fixture
+      ansible.mysql.mysql_query:
+        login_unix_socket: /var/lib/mysql/mysql.sock
+        login_user: root
+        config_file: ""
+        query: SELECT COUNT(*) AS n FROM mysql.user WHERE User='gfac' AND Host='retired.example.invalid'
+      register: obsolete
+      changed_when: false
+      failed_when: obsolete.query_result[0][0].n != 1
+
+    - name: Provide a minimal SQL tree and dbutils template
+      ansible.builtin.copy:
+        src: fixtures/
+        dest: /home/us3/lims/
+        mode: preserve
+
+    - name: Start with an operator who belongs to a site group
+      ansible.builtin.user:
+        name: operator_test
+        groups: users
+        append: true
+
+    - name: Leave an interrupted maintenance snapshot
+      ansible.builtin.copy:
+        dest: /etc/crontab.pre-upgrade-idle
+        content: "# fixture schedule\n"
+        mode: "0644"

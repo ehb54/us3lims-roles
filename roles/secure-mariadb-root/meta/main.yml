@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure local MariaDB root access.
+  role_name: secure_mariadb_root

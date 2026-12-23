@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure Slurm for local compute jobs.
+  role_name: config_lims_slurm

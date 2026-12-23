@@ -1,71 +1,71 @@
 ---
 # collect emails
 # academic hosts with dbs
-- hosts: academichostswithdbs
+- name: Collect academic user email addresses
+  hosts: academichostswithdbs
 # commerical hosts
-#- hosts: commercialhosts
+# - hosts: commercialhosts
 
-  gather_facts: yes
-  remote_user:  usadmin
-  become:       yes
-  
+  strategy: linear
+  gather_facts: true
+  remote_user: usadmin
+  become: true
+
   pre_tasks:
-    - name        : get local date
-      shell       : date +%Y-%m-%d
-      register    : local_date
-      delegate_to : localhost
+    - name: Prepare the report date and requested dbutils revision
+      ansible.builtin.import_tasks: tasks/report-setup.yml
 
-    - name: update uslims3_dbutils for latest version of uslims_people.php
-      shell:
-        chdir: /home/us3/lims/database/utils
-        cmd: git pull
-      become: yes
-      become_user: us3
-      when: update_git == true
-
-    - name: ensure directory to retrieve emails
+    - name: Ensure directory to retrieve emails
       ansible.builtin.file:
-        state : directory
-        path  : '{{ email_dir }}/{{ local_date.stdout }}'
-        mode  : '0640'
-        owner : usadmin
-        group : usadmin
+        state: directory
+        path: "{{ email_dir }}/{{ local_date.stdout }}"
+        mode: "0750"
+        owner: usadmin
+        group: usadmin
       delegate_to: localhost
-      run_once: true
+      when: inventory_hostname == ansible_play_hosts[0]
 
-    - name: collect emails
-      shell:
+    - name: Collect emails
+      ansible.builtin.command:
         chdir: /home/us3/lims/database/utils
         cmd: php uslims_people.php --emails
-      become: yes
+      become: true
       become_user: us3
       register: email_output
+      changed_when: false
+      no_log: true
 
-    - name: save emails locally
-      copy:
+    - name: Save emails locally
+      no_log: true
+      diff: false
+      ansible.builtin.copy:
         content: "{{ email_output.stdout }}\n"
-        dest: '{{ email_dir }}/{{ local_date.stdout }}/{{ inventory_hostname }}.txt'
-        mode  : '0640'
-        owner : usadmin
-        group : usadmin
+        dest: "{{ email_dir }}/{{ local_date.stdout }}/{{ inventory_hostname }}.txt"
+        mode: "0640"
+        owner: usadmin
+        group: usadmin
       delegate_to: localhost
 
-    - name: create unified emails
-      shell:
-        chdir: "{{ email_dir }}/{{ local_date.stdout }}"
-        cmd: umask 640 && cat * | sort -u > email_summary.txt
-      become: yes
-      become_user: usadmin
-      delegate_to : localhost
-      run_once: true
+    - name: Write the unique addresses from successful hosts in this run
+      when:
+        - inventory_hostname == ansible_play_hosts[0]
+        - ansible_play_hosts | length == ansible_play_hosts_all | length
+        - not ansible_check_mode
+      delegate_to: localhost
+      no_log: true
+      diff: false
+      ansible.builtin.copy:
+        content: |
+          {% for address in ansible_play_hosts | map('extract', hostvars, 'email_output') | map(attribute='stdout_lines')
+             | flatten | reject('equalto', '') | unique(case_sensitive=true) | sort(case_sensitive=true) %}
+          {{ address }}
+          {% endfor %}
+        dest: "{{ email_dir }}/{{ local_date.stdout }}/email_summary.txt"
+        owner: usadmin
+        group: usadmin
+        mode: "0640"
 
-  roles:
-
-  ## vars: on a play takes a mapping, not a sequence -- every entry here
-  ## was written as "- key: value", a list of one-key mappings, which
-  ## made ansible-playbook --syntax-check refuse this whole file. Written
-  ## as a plain mapping instead; same keys, same values.
   vars:
-    email_dir                   : "/home/usadmin/emails/academic"
-#    email_dir                   : "/home/usadmin/emails/commercial"
-    update_git                  : false
+    email_dir: "/home/usadmin/emails/academic"
+    #    email_dir                   : "/home/usadmin/emails/commercial"
+    update_git: false

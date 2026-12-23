@@ -1,172 +1,193 @@
 ---
 - name: Get rpm package facts
-  package_facts:
+  ansible.builtin.package_facts:
     manager: auto
 
-- name: install slurm dependencies
-  dnf:
-        enablerepo: "{{ powertools }}"
-        name:
-                - globus-gram-job-manager-slurm
-                - munge-devel
-                - munge
-                - lua-devel
-                - readline-devel
-                - pam-devel
-                - perl-ExtUtils-MakeMaker
-                - perl-Switch
-                - rpm-build
-                - make
-                - gcc
-                - autoconf
-                - automake
-                - mariadb-devel
-                - python3
-        state: present
-        update_cache: yes
+- name: Install slurm dependencies
+  ansible.builtin.dnf:
+    enablerepo: "{{ powertools }}"
+    name:
+      - globus-gram-job-manager-slurm
+      - munge-devel
+      - munge
+      - lua-devel
+      - readline-devel
+      - pam-devel
+      - perl-ExtUtils-MakeMaker
+      - perl-Switch
+      - rpm-build
+      - make
+      - gcc
+      - autoconf
+      - automake
+      - mariadb-devel
+      - python3
+    state: present
+    update_cache: true
 
 ## EL10 is cgroup v2 only: Slurm's cgroup/v2 plugin builds only with "--with cgroupv2", which needs dbus-devel
-- name: install the Slurm cgroup v2 build dependency (EL10+)
-  dnf:
-        name: dbus-devel
-        state: present
+- name: Install the Slurm cgroup v2 build dependency (EL10+)
+  ansible.builtin.dnf:
+    name: dbus-devel
+    state: present
   when: ansible_facts['distribution_major_version'] | int >= 10
 
-- name: check if munge key already exists
-  stat:
+- name: Check if munge key already exists
+  ansible.builtin.stat:
     path: /etc/munge/munge.key
   register: munge_key
 
 ## munge 0.5.14+ (EL10) has no create-munge-key script; mungekey --create writes the key as munge:munge 0600
-- name: create munge key
-  shell: "if [ -x /usr/sbin/create-munge-key ]; then /usr/sbin/create-munge-key; else runuser -u munge -- /usr/sbin/mungekey --create --keyfile /etc/munge/munge.key; fi"
-  when: munge_key.stat.exists == false
+- name: Create munge key
+  ansible.builtin.shell: |
+    if [ -x /usr/sbin/create-munge-key ]; then
+      /usr/sbin/create-munge-key
+    else
+      runuser -u munge -- /usr/sbin/mungekey --create --keyfile /etc/munge/munge.key
+    fi
+  args:
+    creates: /etc/munge/munge.key
+  when: not munge_key.stat.exists
   notify:
     - restart munge
 
-- name: get slurm source
-  get_url:
+# Build only on hosts without Slurm. Isolate each build so an old RPM
+# or a failed checksum can never supply a package to the install task.
+- name: Build and install Slurm from the selected source
+  when: "'slurm' not in ansible_facts.packages and not ansible_check_mode"
+  block:
+    - name: Download and verify the selected Slurm archive
+      ansible.builtin.get_url:
         url: "https://download.schedmd.com/slurm/slurm-{{ slurm_ver }}.tar.bz2"
-        ## a file dest (not the /tmp directory) plus checksum skips the request when the tarball is already
-        ## there and matches (as upgrade-lims-slurm does), so a rerun does not need download.schedmd.com
-        dest: "/tmp/slurm-{{ slurm_ver }}.tar.bz2"
-        checksum: "{{ ('md5:' ~ slurm_md5) if slurm_md5 != 'none' else (('sha1:' ~ slurm_sha1) if slurm_sha1 != 'none' else omit) }}"
+        dest: "/var/cache/slurm-{{ slurm_ver }}.tar.bz2"
+        mode: "0644"
+        checksum: >-
+          {{ 'md5:' ~ slurm_md5 if slurm_md5 != 'none'
+             else ('sha1:' ~ slurm_sha1 if slurm_sha1 != 'none' else omit) }}
 
-- name: Get slurm package checksum
-  stat:
-    path: "/tmp/slurm-{{ slurm_ver }}.tar.bz2"
-    checksum_algorithm: "{% if slurm_md5 != 'none' %}md5{% else %}sha1{% endif %}"
-    get_checksum: yes
-  register: slurm_integrity
-  when: slurm_md5 != 'none' or slurm_sha1 != 'none'
+    - name: Reserve a separate build directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: lims-slurm-
+        path: /var/tmp
+      register: slurm_build_dir
 
-- name: Checksum error
-  debug:
-    msg:
-      - "Hash not the same"
-      - "{{ slurm_integrity.stat.checksum }}"
-      - "{{ slurm_hash }}"
-  when: "(slurm_md5 != 'none' or slurm_sha1 != 'none') and slurm_integrity.stat.checksum != slurm_hash"
+    - name: Build Slurm with the target cgroup support
+      ansible.builtin.command:
+        argv: >-
+          {{ ['rpmbuild', '--define', '_topdir ' ~ slurm_build_dir.path, '-ta']
+             + (['--with', 'cgroupv2'] if ansible_facts.distribution_major_version | int >= 10 else [])
+             + ['/var/cache/slurm-' ~ slurm_ver ~ '.tar.bz2'] }}
+      changed_when: true
 
-- name: remove old slurm packages
-  shell:
-    cmd: "rm -fr /root/rpmbuild/RPMS/x86_64/slurm*"
-  ignore_errors: yes
-  when: "('slurm' not in ansible_facts.packages and slurm_hash == 'none' )  or ('slurm' not in ansible_facts.packages and slurm_integrity.stat.checksum == slurm_hash)"
+    - name: Collect the RPMs produced by this build
+      ansible.builtin.find:
+        paths: "{{ slurm_build_dir.path }}/RPMS/{{ ansible_facts.architecture }}"
+        patterns: "slurm*.rpm"
+      register: slurm_rpms
 
-## if this fails, might need to # ln -s annobin.so /opt/rh/gcc-toolset-11/root/usr/lib/gcc/x86_64-redhat-linux/11/plugin/gcc-annobin.so
-- name: build slurm packages
-  shell: "rpmbuild -ta {{ '--with cgroupv2 ' if (ansible_facts['distribution_major_version'] | int) >= 10 else '' }}/tmp/slurm-{{ slurm_ver }}.tar.bz2"
-  when: "('slurm' not in ansible_facts.packages and slurm_hash == 'none' )  or ('slurm' not in ansible_facts.packages and slurm_integrity.stat.checksum == slurm_hash)"
+    - name: Require a successful build with installable packages
+      ansible.builtin.assert:
+        that: slurm_rpms.matched | int > 0
+        fail_msg: No Slurm RPMs were built for this architecture.
 
-- name: install built packages
-  shell:
-    chdir: /root/rpmbuild/RPMS/x86_64
-    cmd: "yum install --allowerasing ./slurm*  -y"
-
-  when: "'slurm' not in ansible_facts.packages"
+    - name: Install only the newly built Slurm packages
+      ansible.builtin.dnf:
+        name: "{{ slurm_rpms.files | map(attribute='path') | list }}"
+        allowerasing: true
+        state: present
+  always:
+    - name: Remove this run's build directory
+      ansible.builtin.file:
+        path: "{{ slurm_build_dir.path }}"
+        state: absent
+      when: slurm_build_dir.path is defined
 
 - name: Create slurm group
-  group:
-        name: slurm
-        state: present
-        system: yes
-        gid: 21001
+  ansible.builtin.group:
+    name: slurm
+    state: present
+    system: true
+    gid: 21001
 
 - name: Create slurm user
-  user:
-        name: slurm
-        state: present
-        system: yes
-        uid: 21001
-        group: slurm
+  ansible.builtin.user:
+    name: slurm
+    state: present
+    system: true
+    uid: 21001
+    group: slurm
 
-- name: create slurm log dir
-  file:
-        path: /var/log/slurm/
-        owner: slurm
-        group: slurm
-        state: directory
+- name: Create slurm log dir
+  ansible.builtin.file:
+    path: /var/log/slurm/
+    owner: slurm
+    group: slurm
+    mode: "0755"
+    state: directory
 
-- name: create slurm spool dir
-  file:
-        path: /var/spool/slurm
-        owner: slurm
-        group: slurm
-        state: directory
+- name: Create slurm spool dir
+  ansible.builtin.file:
+    path: /var/spool/slurm
+    owner: slurm
+    group: slurm
+    mode: "0755"
+    state: directory
 
-- name: check the host for Slurm memory enforcement
+- name: Check the host for Slurm memory enforcement
   ansible.builtin.include_tasks: mem-enforce-check.yml
   when: slurm_mem_enforce | bool
 
-- name: config slurm.conf
-  template:
-        src: slurm.conf.j2
-        dest: /etc/slurm/slurm.conf
-        backup: yes
-  notify:
-        - restart slurmd
-        - restart slurmctld
-
-- name: config cgroup.conf for Slurm memory enforcement
+- name: Config slurm.conf
   ansible.builtin.template:
-        src: cgroup.conf.j2
-        dest: /etc/slurm/cgroup.conf
-        owner: root
-        group: root
-        mode: '0644'
-        backup: true
+    src: slurm.conf.j2
+    dest: /etc/slurm/slurm.conf
+    mode: "0644"
+    backup: true
+  notify:
+    - restart slurmd
+    - restart slurmctld
+
+- name: Config cgroup.conf for Slurm memory enforcement
+  ansible.builtin.template:
+    src: cgroup.conf.j2
+    dest: /etc/slurm/cgroup.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
   when: slurm_mem_enforce | bool
   notify:
-        - restart slurmd
-        - restart slurmctld
+    - restart slurmd
+    - restart slurmctld
 
 - name: Copy over slurmctld.service with restart
-  copy:
+  ansible.builtin.copy:
     src: slurmctld.service
     dest: /etc/systemd/system/slurmctld.service
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
+  register: slurm_controller_unit
 
-- name: reload systemd daemon
-  systemd:
-       daemon_reload: yes
+- name: Load the updated Slurm unit before enabling services
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: slurm_controller_unit is changed # noqa: no-handler
 
 # munge first: since Slurm 23.11, slurmctld and slurmd exit at startup if munged is not running
 - name: Enable slurm
-  service:
-    name : '{{ item }}'
-    enabled: yes
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
     state: started
   with_items:
     - munge
     - slurmctld
     - slurmd
-    
-    
-- name: exclude slurm from dnf/yum updates
-  lineinfile:
-      path: /etc/dnf/dnf.conf
-      insertafter: "^[main]"
-      line: "exclude=slurm*"
+
+- name: Exclude slurm from dnf/yum updates
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/dnf.conf
+    insertafter: "^\\[main\\]"
+    line: "exclude=slurm*"

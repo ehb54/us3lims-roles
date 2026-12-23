@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Define release and site configuration defaults.
+  role_name: site_release_defaults

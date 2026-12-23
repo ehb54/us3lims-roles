@@ -1,5 +1,6 @@
 ---
-- hosts: localhost
+- name: Configure the graphical desktop
+  hosts: localhost
   remote_user: root
   roles:
-    - config-user-gui
+    - config-lims-gui

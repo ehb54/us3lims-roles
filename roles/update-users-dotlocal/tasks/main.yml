@@ -1,28 +1,39 @@
 ---
 # tasks file for update-users-dotlocal
 
-- set_fact:
+- name: Default to the system home directory root
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
 - name: "Regenerate /etc/skel desktop launchers for new Qt version"
-  include_role:
+  ansible.builtin.include_role:
     name: config-lims-gui
     tasks_from: desktops
 
-- name: "Get home directories"
-  shell: ls -d {{ user_home }}/*/.local | sed 's/\/.local//' | sed 's/^.*\///'
-  register: home_dirs
-
-- name: "Load passwd database"
-  getent:
+- name: Load local account home directories
+  ansible.builtin.getent:
     database: passwd
 
-- name: "Update .local"
-  shell:
-    chdir: "{{ user_home }}/{{ item }}"
-    cmd: "cp -rp /etc/skel/.local/* .local && chown -R {{ item }}: .local"
-  loop: "{{ home_dirs.stdout_lines }}"
-  when: item in ansible_facts.getent_passwd
+- name: Find existing per-user settings directories
+  ansible.builtin.stat:
+    path: "{{ item.value[4] }}/.local"
+    follow: false
+  loop: "{{ ansible_facts.getent_passwd | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value[4] == user_home ~ '/' ~ item.key
+  register: lims_local_dirs
 
-
+- name: Update only files supplied by the system skeleton
+  ansible.builtin.copy:
+    remote_src: true
+    src: /etc/skel/.local/
+    dest: "{{ item.item.value[4] }}/.local/"
+    owner: "{{ item.item.key }}"
+    group: "{{ item.item.value[2] }}"
+    mode: preserve
+  loop: "{{ lims_local_dirs.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.stat.isdir | default(false)

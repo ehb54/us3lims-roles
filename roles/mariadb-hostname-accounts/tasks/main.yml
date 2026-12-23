@@ -54,7 +54,7 @@
 - name: Read skip_name_resolve and the accounts
   vars:
     ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     login_unix_socket: "{{ mariadb_hostname_socket }}"
     login_user: root
     login_password: "{{ mariadb_hostname_login_password | default(omit) }}"
@@ -86,7 +86,7 @@
 - name: Ask the server for each one's grants
   vars:
     ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     login_unix_socket: "{{ mariadb_hostname_socket }}"
     login_user: root
     login_password: "{{ mariadb_hostname_login_password | default(omit) }}"
@@ -156,7 +156,7 @@
     - name: Read skip_name_resolve again
       vars:
         ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_unix_socket: "{{ mariadb_hostname_socket }}"
         login_user: root
         login_password: "{{ mariadb_hostname_login_password | default(omit) }}"
@@ -172,7 +172,7 @@
     - name: Check that the server still refuses each one with 1141
       vars:
         ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_unix_socket: "{{ mariadb_hostname_socket }}"
         login_user: root
         login_password: "{{ mariadb_hostname_login_password | default(omit) }}"
@@ -194,7 +194,7 @@
     - name: Drop the accounts at host names that the server ignores
       vars:
         ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-      community.mysql.mysql_user:
+      ansible.mysql.mysql_user:
         name: "{{ item.user }}"
         host: "{{ item.host }}"
         state: absent
@@ -211,7 +211,7 @@
       when: not ansible_check_mode
       vars:
         ansible_python_interpreter: "{{ mariadb_hostname_python }}"
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_unix_socket: "{{ mariadb_hostname_socket }}"
         login_user: root
         login_password: "{{ mariadb_hostname_login_password | default(omit) }}"

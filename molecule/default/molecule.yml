@@ -1,0 +1,70 @@
+---
+prerun: false
+driver:
+  name: default
+  options:
+    managed: false
+dependency:
+  enabled: false
+platforms:
+  - name: "${MOLECULE_SERVER}"
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+  inventory:
+    group_vars:
+      all:
+        ansible_connection: community.docker.docker
+        ansible_python_interpreter: "${MOLECULE_PYTHON}"
+        ansible_user: root
+        user_home: /home
+        hostname: fixture.invalid
+        admin_email: operator@example.invalid
+        branch: fixture
+        admin_users:
+          - user: fixture_admin
+            fname: Test
+            lname: "O'Brien"
+            email: admin@example.invalid
+            activated: 1
+            password: fixture-seed
+            organization: Fixture
+            address: Test
+            city: Test
+            state: TX
+            zip: "00000"
+            country: US
+            phone: "000"
+        root_db_pass: 'fixture-only!'
+        www_user: us3
+        org_name: "Example's Site"
+        site_author: Fixture
+        gbl_db_name: gfac
+        gbl_db_user: gfac
+        gbl_db_host: localhost
+        ipaddr_ext: 192.0.2.10
+        time_zone: UTC
+        submit_dir: /srv/fixture/
+        class_dir_p: /srv/common/
+        lims_enable_gmp: true
+        site_release_version: "{{ '4.2.0' if 'el8-' in inventory_hostname else '4.3.0-dev' }}"
+        qt_version: "{{ '5.15.19' if lims_pre_430 | bool else '6.12.0' }}"
+        qwt_version: "6.3.0"
+        lims_admin_public_keys:
+          operator_test: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA fixture
+        us3_db_pass: fixture-us3
+        admins_db_pass: fixture-admin
+        gbl_db_pass: fixture-gfac
+        us3php_db_pass: fixture-php
+        mariadb_hostname_python_candidates: []
+        mariadb_root_python_candidates: []
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - syntax
+    - prepare
+    - converge
+    - idempotence
+    - verify

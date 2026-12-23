@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure the LIMS firewall rules.
+  role_name: config_lims_firewall

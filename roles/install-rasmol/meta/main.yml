@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install RasMol for molecular visualization.
+  role_name: install_rasmol

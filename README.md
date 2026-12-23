@@ -2,7 +2,7 @@
 
 This repository is a collection of ansible roles that are used to deploy and keep a us3 lims server up to date. 
 
-Builds are currently all on Centos8
+See the server compatibility table below for release and Qt choices.
 
 ## Current State 
 In production
@@ -18,7 +18,7 @@ If not already installed, [install ansible.]( https://docs.ansible.com/ansible/l
 ### Get other requirements 
 
 There are a couple of ansible roles used developed by [geerlingguy](https://galaxy.ansible.com/geerlingguy) that we use. 
-Several roles also use modules that are no longer part of ansible-core, from the `ansible.posix`, `community.mysql` and `community.crypto` collections.
+Several roles also use modules that are no longer part of ansible-core, from the `ansible.posix`, `ansible.mysql`, `community.general` and `community.crypto` collections. Refresh these dependencies before using the refactored roles.
 
 Run ansible-galaxy on the requirements.yml file to obtain the roles and collections. 
 
@@ -28,9 +28,95 @@ ansible-galaxy install -r requirements.yml
 
 ## Using it
 
-Modifying the install-lims-server-playbook.yml is a good starting ground. 
+Use `site.yml` for a fresh server in the `lims_servers` inventory group. Set
+`lims_operation=install`, `site_release` (Git ref) and `site_release_version`
+(the exact VERSION text) explicitly. The play imports the existing server
+installer. It refuses OS-upgrade mode, a leftover crontab snapshot, an
+existing global configuration or an existing dbutils upgrade script.
 
-### Some required variable definitons: 
+For existing inventories, `install-lims-server-playbook.yml` still targets
+`example-host`. Use that command for same-release maintenance and resuming
+a partial installation. Neither command initiates a release transition.
+Keep the inventory and encrypted site variables outside this repository.
+
+### Server compatibility
+
+| Enterprise Linux | LIMS version | Qt |
+|---|---|---|
+| 8 | 4.1.0 (legacy default), 4.2.0 | 5 |
+| 8 | 4.3.0 | 5 or 6 |
+| 10 | 4.3.0 | 6 |
+
+This table describes the server installer's compatibility check, not release
+approval. The 4.3.0 candidate is still in development. The check uses the
+numeric part of versions such as `4.3.0-dev`. Checkout checks still require
+the applicable VERSION and ref rules below. Other EL combinations are refused.
+The Qt and Qwt defaults now live in `roles/site-release-defaults`. Review
+existing inventory overrides before the first run. Supply both Qt variables
+as quoted strings in inventory or via extra vars, e.g.
+`-e qt_major_version=6.12 -e qt_version=6.12.0` for that Qt release.
+Qt 6 on EL8 also needs the matching GCC toolset (see install-qt6-playbook.yml).
+The default Qt pair is 5.15 and 5.15.19. On EL10 this pair is rejected before
+any package setup, including when Qt 5 is already installed.
+
+Check just the requested inputs against the target facts for a 4.2.0 host
+using the same inventory and variable files as the intended installation.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --check --tags compatibility \
+  -e lims_operation=install -e site_release=release-2026-Q3 -e site_release_version=4.2.0
+```
+
+This checks the hostname, requested versions and component pins. It does
+not inspect the existing checkout or certify readiness. Run the full play
+only on the intended fresh host with the required site inputs. To run the
+controller regression suite with synthetic facts and no target, use
+`python3 -m unittest discover -s tests -v` in the controller environment.
+
+### Site inputs and repeat runs
+
+- Fresh installations through `site.yml` require `lims_admin_public_keys` in
+  encrypted site variables. Map each Linux login to one OpenSSH public key.
+  These logins receive wheel and VNC access at initial provisioning. The
+  legacy entry point preserves its existing initial account list when the
+  mapping is omitted. Neither path reconciles removed users on later runs.
+  The mapping controls OS and VNC accounts only. Database seeds are unchanged.
+- `NO_LIMS` accepts Boolean values and their usual command-line forms.
+  Use the legacy entry point for non-LIMS deployments. The new entry point
+  accepts installation only. Keep both the release and Qt selections stable
+  when resuming an interrupted installation using the legacy command.
+- MariaDB and slurmd use systemd priority drop-ins. A running process at the
+  requested priority keeps its PID. An existing full slurmd unit override
+  remains in place. Review that file against the vendor unit after upgrades.
+- The first source build without a matching MPICH record rebuilds the library.
+  Later runs check the resolved source revision, compiler, build recipe, runtime
+  files and version. A change requires rebuilding dependent applications.
+- The server play still disables SELinux. Passing the compatibility check
+  does not establish an enforcing deployment or qualify a release.
+
+### Required server settings
+
+Both entry points need the six database passwords below and the mail relay
+credentials `postfix_relay_smtp_user` and `postfix_relay_smtp_password`.
+Store them in an Ansible Vault file outside this checkout. Empty values,
+example passwords and line breaks are refused. The existing INI and PHP
+formats require database passwords without quotes or backslashes.
+Supply a numeric `rtunnel_service_port` or set `rtunnel_service_enabled: false`
+and `rtunnel_service_state: stopped`. SSH accepts a new tunnel host on first
+contact and refuses changed keys. Provision the known host key in advance
+when first contact must also be verified.
+
+Check the release, credentials, administrator mapping and deployment settings
+without provisioning. Use the same inventory and vault for the installation.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --check --tags site-inputs \
+  --ask-vault-pass -e @/secure/site.yml -e lims_operation=install
+```
+
+This checks the input format. It does not authenticate to the relay or database.
+On existing systems, dbutils retains its current `db_config.php`. Coordinate
+password rotation with that file and any other clients.
 
 `us3_db_pass` - database password for newus3 user
 
@@ -52,6 +138,30 @@ Modifying the install-lims-server-playbook.yml is a good starting ground.
  
 `cron_admin` - MAILTO cron admin needs to be defined. 
 
+### Apply cluster defaults to existing people
+
+Choose one submission profile. The default is `submit_localonly`. Set
+`submit_remoteonly` or `submit_localandremote` for a different site profile.
+Gridctl reads the instance's own `cluster_config.php` when present. Otherwise
+it reads the site template in `uslims3_newlims`. The active entries determine
+the authorized cluster set. Review instance overrides before applying a profile.
+
+A new Demo import initializes all users. Routine reruns preserve individual
+assignments. To replace all existing assignments and the default for future
+users, add this **one-run** extra variable to the server command, substituting
+the intended databases.
+
+```sh
+-e '{"lims_update_people_databases":["uslims3_Lab","uslims3_Core"]}'
+```
+
+The default list is empty. Use full database names, including `uslims3_Demo`
+if needed. The installer checks that all named targets have metadata and a
+people authorization column before starting the requested updates. Gridctl
+runs `set_cluster_authorizations.php <database> updatepeople` per target.
+A failure cannot roll back earlier updates. Save current assignments before
+running this option. Leaving the list in inventory reapplies it on every run.
+
 ### Optional variables:
 
 `lims_enable_gmp` - `true` for a GMP site; sets `enable_GMP` in the dbinst base config written on first install. Default `false`.
@@ -66,16 +176,16 @@ Set these in the inventory or host_vars, not in the playbook's `vars:`, which wo
 
 ### Release pinning
 
-`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Each `*_branch` variable follows it; as a play var, one can be changed only with `-e`.
+`site_release` - the ref (branch or tag) every checkout is pulled from, e.g. `release-2026-Q3` or `v4.2.0`. Set it, and `site_release_version`, in the inventory or host_vars, as above. With neither set, a host is built from `release-2026-Q2` (4.1.0), the default in `roles/site-release-defaults`. Component refs follow the release. Inventory pins and extra vars must match it.
 
 `site_release_version` - the VERSION file that ref carries, e.g. `4.2.0`. Required when `site_release` is set; each existing checkout's VERSION is compared with it.
 
-A run on an existing host refuses, before it changes anything, when a checkout is on another ref or VERSION than declared or the host is busy. After stopping the gridctl services for `uslims_upgrade.php --check` (it starts again only what it stopped, and changes nothing else), it refuses when the check finds a problem. In all:
+On an existing host the play checks the deployed versions and job state before package setup. After stopping the gridctl services for `uslims_upgrade.php --check` (it starts again only what it stopped, and changes nothing else), it refuses when the check finds a problem. In all:
 - a checkout is on another ref or VERSION than declared (a host not yet upgraded to that release, or a stale checkout);
 - the host is busy (Slurm jobs, unfinished LIMS jobs, live job monitors or unsettled dispatch requests, as `uslims_jobs.php --busy` reports them), naming what is running;
 - `uslims_upgrade.php --check` reports failures this run cannot fix, settings only an operator can give, or conversion work not yet done (this playbook does not convert a host; finish the upgrade with `uslims_upgrade.php --apply`). Failures that each concern one instance are named and the run continues.
 
-The preflight comments out the LIMS lines in `/etc/crontab` and stops `us3-listen` while it checks, and restores both afterwards, refused or not. A run that died while the host was idled leaves `/etc/crontab.pre-upgrade-preflight`; the next run restores it before anything else.
+The preflight comments out the LIMS lines in `/etc/crontab` and stops `us3-listen` while it checks, and restores both afterwards, refused or not. A run that died while the host was idled leaves `/etc/crontab.pre-upgrade-preflight`; the maintenance entry point restores it after checkout and OS checks.
 
 ### After an OS-only upgrade
 
@@ -108,7 +218,7 @@ The steps, run from the control host in this repository (as for the install play
    sudo -u us3 git -C ~us3/us3-nodb rev-parse --abbrev-ref HEAD
    grep QTDIR /etc/modulefiles/ultrascan/gui-build
    ```
-2. Put the host in the `hosts:` line of `upgrade-qt-playbook.yml`.
+2. Add the intended host to the `qt_targets` inventory group. Both `upgrade-qt-playbook.yml` and `install-qt6-playbook.yml` use that group. Verify the host list with `ansible-playbook upgrade-qt-playbook.yml --list-hosts`. Use the same `--limit` for verification and execution if the group contains other hosts.
 3. Without `run=1` the play changes nothing: it prints the OS, Qt, Qwt, MariaDB, OpenSSL, PHP and MPI versions and the free space, and refuses what the run would refuse. Use the branch from step 1, and `-m64` for `-march=native` on a VM where `-march=native` fails:
    ```
    ansible-playbook upgrade-qt-playbook.yml -e "optimization='-march=native'" -e "us3_branch='BRANCH'" -e "qt_major_version=6.12" -e "qt_version=6.12.0" -e "in_place=1" -e "user_home='/home'" -e "install_commercial=true"
@@ -127,52 +237,90 @@ A run that stops partway leaves `us3-listen` stopped. Fix what it names and run 
 `in_place` is refused together with `qt_force_rebuild` or `keep_qt`, which move both trees aside and clone new ones instead (the Qt 5 upgrade above). Qt 6 is refused without `in_place`, for a checkout before 4.3.0, and when `us3_branch` is not the branch the checkouts are on (make-uma's update step checks it out). Qt 5 is refused on EL10, which builds Qt 6 only.
 
 
-### Running it: 
-```
-ansible-playbook foobar-lims.yml
+### Run a fresh installation
+
+Review `roles/site-release-defaults/defaults/main.yml` before deployment.
+Inventory overrides these defaults, including component pins and service
+settings. Check for old inventory values previously masked by play vars.
+Keep using the inventory names `admin_email`, `org_name`, `self_signed`
+and `slurm_md5` for overrides. The `lims_server_*` values supply server
+fallbacks to roles that also run on their own. Supply credentials and replace the example
+addresses and site settings using an encrypted extra-vars file. Keep that file outside
+the repository. Put the administrator mapping, release pair and Qt versions
+in the same file. Include the inventory group `lims_servers`.
+
+```sh
+ansible-playbook -i inventory.yml site.yml --ask-vault-pass \
+  -e @/secure/site.yml -e lims_operation=install
 ```
 
-#### Encrypting the playbooks 
+The compatibility tag checks inputs only. A full run provisions the host,
+updates packages and attempts the bundled Demo import. See
+[the Demo package issue](https://github.com/ehb54/ultrascan-tickets/issues/1468)
+before attempting a 4.3.0 installation.
 
-Since using passwords are neccessary, I would recommend either encrypting the password strings or encrypting the entire playbook. The best way to handle this is likely using [ansible vault.](https://docs.ansible.com/ansible/latest/user_guide/vault.html) I will provide the main example below: 
+### Server play structure
 
-To do the encryption: 
-```
-ansible-vault encrypt foobar-lims.yml
-```
-You'll be prompted for a new Vault password. Standard practices apply for this password. 
+The play runs read-only input checks, reserves the host, then runs the
+deployment roles in order. It flushes handlers before provisioning and
+before marking completion. The release gate validates each component
+before Git updates it. The LIMS role manages the pending installation marker.
 
-Once encryption is done the file will look something like this now: 
-```
-$ANSIBLE_VAULT;1.1;AES256
-35393464386239313434646663656134633933336263336165663063326564376539336431393938
-656666323666636432366536656661663...
-```
+`lims_maintenance` owns the three dbutils operations, the matching crontab
+snapshots and recovery. Preflight checks for work before suspending cron.
+Host and Demo convergence suspend cron first. The service role idles the
+listener and resumes it only if this operation stopped it.
 
-To run the playbook now you can use `--ask-vault` to be prompted for a password. You can view their docs on this for other options. 
-```
-ansible-playbook foobar-lims.yml --ask-vault
-``` 
+### Recovery after interruption
 
-Oh no! How will you edit this now? 
+Both server entry points reserve `/run/lims-install.lock` with an atomic
+directory creation. The lock spans preflight through completion and is
+released on success or ordinary task failure. The compatibility check does
+not take the lock. Independent commands outside these plays do not honor it.
 
-You can run: 
-```
-ansible-vault edit foobar-lims.yml
-```
-This will open the file in plain text in your default editor. 
+If a controller dies or the host becomes unreachable, confirm that no
+installer or dbutils operation is running. Inspect the listener, any
+runtime drop-in and the original crontab snapshots. Only then remove an
+abandoned empty lock directory with `rmdir /run/lims-install.lock`.
+Resume with the legacy entry point at the same release. A single snapshot
+can be restored automatically. Reconcile multiple snapshots manually before
+retrying. Verify the listener against its prior state after a lost connection.
 
-Alternatively, you can encrypt and decrypt it every time with:
-```
-ansible-vault decrypt foobar-lims.yml 
-```
-The last tid bit is you can change the 'Vault Password' by using 
-```
-ansible-vault rekey foobar-lims.yml
-````
+## Installer quality checks
 
-An example file was uploaded in the repository with the vault password of `test` :)
+The [testing guide](TESTING.md) covers the controller checks, the Oracle
+Linux 8 and 10 Molecule jobs, local reproduction and full-host qualification.
+Run `python scripts/quality.py` for the controller suite and repository lint, and
+`scripts/test-molecule.sh 8` or `scripts/test-molecule.sh 10` for an isolated
+target after installing the test dependencies. Use `ansible-lint --offline`
+to repeat just the lint step. Install the pinned roles and collections first.
 
+### Role names and operational plays
+
+Keep the established directory names when calling roles. For example,
+`config-lims-database` remains the local import path. Its metadata declares
+`config_lims_database` as the Galaxy name. These roles are maintained together
+and are not individually published. Use lowercase underscores for new roles.
+
+Run the email and metadata plays with the default linear ordering. Only the
+current host set contributes to the combined report. Updates requested through
+`update_git` require a fast-forward on the existing dbutils upstream.
+Configuration collection requires GnuPG with loopback pinentry and write
+access to the per-host destination for the controller user. It encrypts in a
+private staging directory and removes that directory on success or failure.
+A lost controller can still leave staging files behind.
+
+### Retirement review
+
+| Component | Decision |
+| --- | --- |
+| `initial-lims-deploy`, `update-lims-configs` | Legacy entry points. Confirm external callers before retiring either one. |
+| `config-lims-packages` | Retain while the two legacy entry points above still include it. |
+| `config-lims-scigap`, `build-qt-test` | No active tracked callers found. Confirm external use before deletion. |
+| `install-reverse-tunnel` | The production play uses `install-reverse-tunnel-service`. Check hosts still using the rc.local launcher before removal. |
+| `add-demo-dbinst` | Review external standalone imports before retiring this older path. The installer uses `install-demo-dbinst`. |
+| `applyrole-playbook.yml` | Site-specific fail2ban invocation. Confirm its operator still needs it. |
+| `email-playbook.yml`, `getconfigs-playbook.yml`, cluster and upgrade plays | Retain as separate operational entry points. Absence from server setup is expected. |
 
 ## Related Projects
 

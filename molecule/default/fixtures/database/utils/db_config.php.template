@@ -1,0 +1,8 @@
+<?php
+$dbhost = "SET_HOST";
+$user = "SET_USER";
+$passwd = "SET_PASSWORD";
+$backup_host = "SET_HOSTNAME";
+$backup_email_address = "SET_EMAIL";
+$sql_branch = "SET-sql_branch";
+$utils_branch = "SET-utils_branch";

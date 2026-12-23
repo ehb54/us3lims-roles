@@ -1,0 +1,1 @@
+CREATE TABLE jobs (id INT PRIMARY KEY);

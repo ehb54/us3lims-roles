@@ -1,27 +1,26 @@
 ---
 # tasks file for install-proxychains4
 
-- name: copy libproxychains4.so to /usr/lib
-  copy:
+- name: Copy libproxychains4.so to /usr/lib
+  ansible.builtin.copy:
     src: libproxychains4.so
     dest: /usr/lib/libproxychains4.so
     mode: u=rw,g=r,o=r
     owner: root
     group: root
 
-- name: copy proxychains.conf to /etc
-  copy:
+- name: Copy proxychains.conf to /etc
+  ansible.builtin.copy:
     src: proxychains.conf
     dest: /etc/proxychains.conf
     mode: u=rw,g=r,o=r
     owner: root
     group: root
 
-- name: copy proxychains4 to /usr/bin
-  copy:
+- name: Copy proxychains4 to /usr/bin
+  ansible.builtin.copy:
     src: proxychains4
     dest: /usr/bin/proxychains4
     mode: u=rwx,g=rx,o=rx
     owner: root
     group: root
-

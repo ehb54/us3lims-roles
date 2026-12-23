@@ -1,0 +1,18 @@
+set -eo pipefail
+{{ lims_probe_environment }}
+launcher=$(command -v mpirun) || { echo "no mpirun after module load" >&2; exit 1; }
+case "$launcher" in
+  {{ lims_probe_runtime.library_prefix | quote }}*) ;;
+  *) echo "mpirun is $launcher" >&2; exit 1 ;;
+esac
+analysis=$(command -v us_mpi_analysis) || { echo "no us_mpi_analysis after module load" >&2; exit 1; }
+{% if lims_probe_runtime.analysis_binary is defined %}
+test "$analysis" = {{ lims_probe_runtime.analysis_binary | quote }}
+{% endif %}
+libraries=$(ldd "$analysis")
+if grep -q 'not found' <<< "$libraries"; then
+  printf '%s\n' "$libraries" >&2
+  exit 1
+fi
+grep -E 'libmpi[^ ]* => ' <<< "$libraries" | grep -F {{ lims_probe_runtime.library_prefix | quote }} ||
+  { echo "us_mpi_analysis does not load the expected libmpi" >&2; exit 1; }

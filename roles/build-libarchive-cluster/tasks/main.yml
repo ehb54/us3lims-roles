@@ -1,47 +1,54 @@
 ---
 # tasks file for build-libarchive-cluster
 
-- name: Check if libarchive already installed, using {{ target_dir }}/libarchive/lib/libarchive.so as a proxy
-  stat: 
+- name: Check for the installed libarchive library
+  ansible.builtin.stat:
     path: "{{ target_dir }}/libarchive/lib/libarchive.so"
   register: libarchive_installed_details
 
 - name: Install, configure and compile libarchive
+  vars:
+    build_libarchive_cluster_required: "{{ not libarchive_installed_details.stat.exists }}"
+  when: build_libarchive_cluster_required | bool
   block:
     - name: Check if libarchive already downloaded
-      stat: 
+      ansible.builtin.stat:
         path: "{{ target_dir }}/libarchive-{{ libarchive_vers }}.tar.gz"
       register: libarchive_downloaded_details
 
     - name: Download libarchive-{{ libarchive_vers }}
-      get_url:
+      ansible.builtin.get_url:
+        mode: "0644"
         url: "https://github.com/libarchive/libarchive/releases/download/v{{ libarchive_vers }}/libarchive-{{ libarchive_vers }}.tar.gz"
         dest: "{{ target_dir }}/libarchive-{{ libarchive_vers }}.tar.gz"
-      when: libarchive_downloaded_details.stat.exists == false
+      when: not libarchive_downloaded_details.stat.exists
 
     - name: Extract libarchive-{{ libarchive_vers }}
-      command:
-        chdir: '{{ target_dir }}'
-        cmd: tar zxf libarchive-{{ libarchive_vers }}.tar.gz
+      ansible.builtin.unarchive:
+        remote_src: true
+        src: "{{ target_dir }}/libarchive-{{ libarchive_vers }}.tar.gz"
+        dest: "{{ target_dir }}"
 
     - name: Configure libarchive-{{ libarchive_vers }}
-      command:
-        chdir: '{{ target_dir }}/libarchive-{{ libarchive_vers }}'
+      changed_when: build_libarchive_cluster_required | bool
+      ansible.builtin.command:
+        chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: ./configure --prefix={{ target_dir }}/libarchive --disable-bsdtar --disable-bsdcpio
 
     - name: Make libarchive-{{ libarchive_vers }}
-      command:
-        chdir: '{{ target_dir }}/libarchive-{{ libarchive_vers }}'
+      changed_when: build_libarchive_cluster_required | bool
+      ansible.builtin.command:
+        chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }}
 
-    - name: check libarchive-{{ libarchive_vers }}
-      command:
-        chdir: '{{ target_dir }}/libarchive-{{ libarchive_vers }}'
+    - name: Check libarchive-{{ libarchive_vers }}
+      changed_when: false
+      ansible.builtin.command:
+        chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }} check
 
-    - name: install libarchive-{{ libarchive_vers }}
-      command:
-        chdir: '{{ target_dir }}/libarchive-{{ libarchive_vers }}'
+    - name: Install libarchive-{{ libarchive_vers }}
+      changed_when: build_libarchive_cluster_required | bool
+      ansible.builtin.command:
+        chdir: "{{ target_dir }}/libarchive-{{ libarchive_vers }}"
         cmd: make -j {{ cores_for_parallel_compile }} install
-
-  when: libarchive_installed_details.stat.exists == false

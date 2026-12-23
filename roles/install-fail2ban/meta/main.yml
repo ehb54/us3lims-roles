@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install Fail2ban and its dependencies.
+  role_name: install_fail2ban

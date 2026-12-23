@@ -8,7 +8,7 @@ class_dir_p: '/srv/www/htdocs/common/class/'
 class_dir_d: '/srv/www/htdocs/common/class_devel/'
 class_dir_l: '/srv/www/htdocs/common/class_local/'
 
-org_name: 'Ultrascan3 Admin'
+org_name: "{{ lims_server_organization | default('Ultrascan3 Admin') }}"
 org_domain: '{{ ansible_domain }}'
 
 time_zone: 'America/Chicago'

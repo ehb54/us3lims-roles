@@ -1,0 +1,1 @@
+CREATE TABLE settings (id INT PRIMARY KEY);

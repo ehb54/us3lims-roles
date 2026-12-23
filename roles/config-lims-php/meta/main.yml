@@ -1,3 +1,7 @@
 ---
+galaxy_info:
+  standalone: false
+  description: Configure PHP and its runtime dependencies.
+  role_name: config_lims_php
 dependencies:
   - config-lims-php-stream

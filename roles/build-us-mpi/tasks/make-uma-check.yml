@@ -31,6 +31,9 @@
 - name: Fail on make-uma errors
   ansible.builtin.fail:
     msg:
-      - "{{ ('make-uma ' ~ us3_make_uma_failed | join(', ') ~ ' failed. ') if us3_make_uma_failed else '' }}{{ ('Not installed: ' ~ us3_make_uma_missing | join(', ') ~ '. ') if us3_make_uma_missing else '' }}The output is in {{ us3_nodb_path }}/build.stdout and build.stderr; build.stderr ends:"
+      - >-
+        {{ ('make-uma ' ~ us3_make_uma_failed | join(', ') ~ ' failed. ') if us3_make_uma_failed else '' }}{{
+        ('Not installed: ' ~ us3_make_uma_missing | join(', ') ~ '. ') if us3_make_uma_missing else '' }}The output is in
+        {{ us3_nodb_path }}/build.stdout and build.stderr; build.stderr ends:
       - "{{ us3_make_uma_stderr.stdout_lines | default([]) }}"
   when: us3_make_uma_failed | length > 0 or us3_make_uma_missing | length > 0

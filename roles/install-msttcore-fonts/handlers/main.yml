@@ -1,0 +1,4 @@
+---
+- name: Refresh install-msttcore-fonts cache
+  ansible.builtin.command: fc-cache -f
+  changed_when: true

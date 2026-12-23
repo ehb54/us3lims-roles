@@ -1,2 +1,5 @@
 ---
-# handlers file for install-postfix
+- name: Restart configured Postfix
+  ansible.builtin.service:
+    name: postfix
+    state: restarted

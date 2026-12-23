@@ -1,0 +1,24 @@
+---
+# The server play remains the single owner of provisioning and recovery.
+- name: Require an explicit installation request
+  hosts: lims_servers
+  gather_facts: false
+  tasks:
+    - name: Check the operation and release before loading legacy defaults
+      ansible.builtin.assert:
+        that:
+          - lims_operation | default('') == 'install'
+          - site_release is defined
+          - site_release_version is defined
+          - not lims_os_upgrade | default(false) | bool
+        fail_msg: >-
+          site.yml supports lims_operation=install with explicit site_release
+          and site_release_version. Use the existing maintenance procedure
+          for configuration, product conversion or an OS upgrade.
+        quiet: true
+      tags: [always, compatibility]
+
+- name: Install the selected LIMS release
+  ansible.builtin.import_playbook: install-lims-server-playbook.yml
+  vars:
+    lims_site_install: true

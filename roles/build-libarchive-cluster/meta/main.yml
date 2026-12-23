@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build libarchive under the cluster installation prefix.
+  role_name: build_libarchive_cluster

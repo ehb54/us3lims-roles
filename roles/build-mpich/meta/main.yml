@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Build and verify the MPICH runtime.
+  role_name: build_mpich

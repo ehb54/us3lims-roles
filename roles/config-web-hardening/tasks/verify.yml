@@ -24,7 +24,7 @@
         {{ web_hardening_fpm_overrides.stdout_lines | default([]) | join(' | ') or 'none' }}.
         For php-fpm they win over that file; remove them from the pool configuration.
   vars:
-    web_hardening_on: ['1', 'On', 'on']
+    web_hardening_on: ["1", "On", "on"]
   when: web_hardening_has_php | bool
 
 - name: Request the check pages again

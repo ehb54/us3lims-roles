@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Verify repository checkouts against the site release.
+  role_name: release_gate

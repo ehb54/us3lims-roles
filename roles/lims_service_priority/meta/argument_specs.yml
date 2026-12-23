@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Apply a LIMS systemd service priority
+    options:
+      lims_service_priority_unit:
+        type: str
+        required: true
+        choices: [mariadb, slurmd]

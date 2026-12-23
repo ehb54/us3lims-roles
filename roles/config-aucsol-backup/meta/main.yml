@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Configure AUC Solutions database backups.
+  role_name: config_aucsol_backup

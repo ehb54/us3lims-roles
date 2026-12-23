@@ -1,0 +1,5 @@
+---
+galaxy_info:
+  standalone: false
+  description: Install and configure Chrony.
+  role_name: install_chrony

@@ -1,5 +1,6 @@
 ---
-- set_fact:
+- name: Set the default home directory
+  ansible.builtin.set_fact:
     user_home: "/home"
   when: user_home is undefined
 
@@ -43,37 +44,12 @@
     lims_admin_fresh: >-
       {{ not lims_admin_accounts_provisioned.stat.exists
          and (lims_admin_accounts_pending.stat.exists or not lims_admin_global_config_existed_already.stat.exists) }}
+    lims_initial_admins: >-
+      {{ lims_admin_public_keys.keys() | list if lims_admin_public_keys is defined
+         else ['demeler', 'alexey', 'ehb', 'saeed'] }}
 
-## append: yes -- without it, ansible's user module replaces an account's
-## whole group list with exactly what's given here. install-vncserver
-## runs after this role and adds each of these same accounts to vncusers;
-## an operator who later deletes the marker to re-run this task (e.g. to
-## add a new admin to the list below) would reset every existing admin
-## back to wheel alone, silently dropping their vncusers membership too.
-- name: Add users (fresh install only -- see the checks above; removing one later is a deliberate, lasting choice)
-  user:
-    name: '{{ item }}'
-    groups: wheel
-    append: yes
-    state: present
-    home: '{{ user_home }}/{{ item }}'
-  with_items:
-    - demeler
-    - alexey
-    - ehb
-    - saeed
-  when: lims_admin_fresh | bool
-
-- name: Add authorized keys (fresh install only -- see the checks above)
-  authorized_key:
-    user: '{{ item }}'
-    key: "{{ lookup( 'file', '../files/{{ item }}') }}"
-  with_items:
-    - alexey
-    - demeler
-    - ehb
-    - saeed
-  when: lims_admin_fresh | bool
+- name: Provision administrators once without replacing supplementary groups
+  ansible.builtin.import_tasks: accounts.yml
 
 - name: Record that a fresh install's admin provisioning is pending until install-vncserver finishes
   ansible.builtin.copy:
@@ -81,7 +57,7 @@
     dest: /etc/lims-admin-accounts-pending
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when: lims_admin_fresh | bool
 
 ## The marker is written by install-vncserver instead, not here: this role
@@ -94,13 +70,13 @@
 ## as "not yet provisioned".
 
 - name: "Install emacs-nox via yum"
-  yum:
+  ansible.builtin.yum:
     name: emacs-nox
     state: present
   when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: "Install emacs-nox via apt"
-  apt:
+  ansible.builtin.apt:
     name: emacs-nox
     state: present
   when: ansible_facts['os_family'] == "Debian"
@@ -115,11 +91,11 @@
   ansible.builtin.getent:
     database: passwd
     key: ehb
-    fail_key: no
+    fail_key: false
   register: lims_admin_ehb_account
 
 - name: "Copy .emacs to ~/ehb"
-  copy:
+  ansible.builtin.copy:
     src: files/dot_emacs
     dest: ~ehb/.emacs
     owner: ehb
@@ -128,14 +104,17 @@
   when: "getent_passwd.ehb is defined and getent_passwd.ehb is not none"
 
 - name: Creates directory
-  file:
+  ansible.builtin.file:
+    mode: "0755"
     path: ~ehb/bin
+    owner: ehb
+    group: ehb
     state: directory
   when: "getent_passwd.ehb is defined and getent_passwd.ehb is not none"
 
 - name: "Copy items to ~ehb/bin"
-  copy:
-    src: 'files/{{ item }}'
+  ansible.builtin.copy:
+    src: "files/{{ item }}"
     dest: "~ehb/bin/{{ item }}"
     owner: root
     group: root

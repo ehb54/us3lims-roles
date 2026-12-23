@@ -1,0 +1,63 @@
+---
+- name: Read the operator's supplementary groups
+  ansible.builtin.command: id -Gn operator_test
+  register: operator_groups
+  changed_when: false
+
+- name: Read the installed administrator key
+  ansible.builtin.slurp:
+    src: /home/operator_test/.ssh/authorized_keys
+  register: operator_keys
+
+- name: Read the installed UltraScan launcher
+  ansible.builtin.slurp:
+    src: /etc/skel/.local/share/applications/ultrascan.desktop
+  register: launcher
+
+- name: Verify account preservation and the selected Qt runtime
+  ansible.builtin.assert:
+    that:
+      - "'wheel' in operator_groups.stdout.split() and 'users' in operator_groups.stdout.split()"
+      - operator_keys.content | b64decode | trim == lims_admin_public_keys.operator_test
+      - "('/opt/qt-' ~ qt_version ~ '/lib') in launcher.content | b64decode"
+
+- name: Inspect the instance overlay directory
+  ansible.builtin.stat:
+    path: /home/us3/lims/etc/config/instances
+  register: overlay
+
+- name: Require protected overlays only on the current release
+  ansible.builtin.assert:
+    that:
+      - overlay.stat.exists == (not lims_pre_430 | bool)
+      - lims_pre_430 | bool or overlay.stat.mode == '2750'
+
+- name: Evaluate nonsecret fields from the rendered PHP configuration
+  ansible.builtin.command:
+    argv:
+      - php
+      - -r
+      - >-
+        require "/home/us3/lims/database/utils/db_config.php";
+        echo implode("\n", [$dbhost, $backup_host, $backup_email_address, $sql_branch, $utils_branch]);
+  register: rendered
+  changed_when: false
+
+- name: Require complete substitutions including overlapping host tokens
+  ansible.builtin.assert:
+    that: rendered.stdout_lines == ['localhost', hostname, admin_email, branch, branch]
+
+- name: Simulate an operator edit after the first installation
+  ansible.builtin.lineinfile:
+    path: /home/us3/lims/database/utils/db_config.php
+    line: "// local customization"
+
+- name: Record the customized configuration
+  ansible.builtin.stat:
+    path: /home/us3/lims/database/utils/db_config.php
+  register: before_config
+
+- name: Reapply dbutils setup after a site edit
+  ansible.builtin.include_role:
+    name: config-lims-backup
+    tasks_from: db-config.yml
