@@ -1,5 +1,7 @@
 """Controller regressions. Use production task expressions with synthetic results."""
 
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -39,6 +41,386 @@ def check_tasks(tasks, variables, expected=0):
 
 
 class RoleContracts(unittest.TestCase):
+    def test_packaged_sql_identity_requires_matching_manifest(self):
+        tasks = load("roles/release-gate/tasks/checkout.yml")
+        block = next(task["block"] for task in tasks if "block" in task and "SQL" in task["name"])
+        for version, commit, expected in [("4.3.0-dev", "a" * 40, 0),
+                                          ("4.2.0", "a" * 40, 2),
+                                          ("4.3.0-dev", "", 2)]:
+            component = dict(version=version, commit=commit)
+            data = json.dumps({"components": {"docker/mariadb/sql": component}})
+            manifest = dict(content=base64.b64encode(data.encode()).decode())
+            check_tasks([block[1]], dict(release_gate_manifest=manifest,
+                                         site_release_version="4.3.0-dev"), expected)
+
+    def test_offline_php_includes_dbutils_and_migration_functions(self):
+        install = load("roles/lims_packages/tasks/install.yml")[0]
+        packages = install["ansible.builtin.script"]["cmd"].split()
+        for name in ("php-process", "php-xml"):
+            self.assertIn(name, packages)
+        verify = next(task for block in load("roles/lims_packages/tasks/activate.yml")
+                      for task in block.get("block", []) if task["name"].startswith("Verify packaged PHP"))
+        php = verify["loop"][0][-1]
+        for function in ("posix_getpwuid", "posix_geteuid", "simplexml_load_string", "DOMDocument"):
+            self.assertIn(function, php)
+
+
+    def test_listener_config_waits_for_installed_unit(self):
+        config = next(t for t in load("roles/config-lims-us3-user/tasks/main.yml")
+                      if t["name"].startswith("Write listen-config.php"))
+        self.assertNotIn("notify", config)
+        service = load("roles/start-lims-services/tasks/main.yml")
+        start = next(i for i, t in enumerate(service) if t.get("ansible.builtin.service", {}).get("name") == "us3-listen")
+        stale = next(i for i, t in enumerate(service) if t.get("register") == "lims_listen_stale")
+        self.assertLess(start, stale)
+        self.assertIn("bin/listen-config.php", service[stale]["ansible.builtin.shell"])
+
+
+    def test_desktop_launchers_follow_installed_programs(self):
+        roles = ROOT / "roles"
+        favorites = roles / "config-lims-gui/templates/00-favorite-apps.j2"
+        toolbar = roles / "install-vncserver-el10/templates/icewm-toolbar.j2"
+        icons = load("roles/config-lims-gui/tasks/desktops.yml")[1]["loop"]
+        tasks = [{"ansible.builtin.set_fact": {
+            "favorites": "{{ lookup('template', '" + str(favorites) + "') }}",
+            "toolbar": "{{ lookup('template', '" + str(toolbar) + "') }}",
+            "icons": icons,
+        }}, {"ansible.builtin.assert": {"that": [
+            "('us_somo.desktop' in favorites) == expected",
+            "('us_somo.desktop' in icons) == expected",
+            "('us3_somo' in toolbar) == expected",
+            "('us_comproject.desktop' in favorites) == install_commercial",
+            "'ultrascan.desktop' in icons and 'ultrascan.desktop' in favorites",
+        ]}}]
+        for settings in [{}, {"lims_desktop_has_somo": False}, {"lims_desktop_has_somo": True}]:
+            check_tasks(tasks, dict(settings, expected=settings.get("lims_desktop_has_somo", True),
+                                    install_commercial=bool(settings), qt_version="6.12.0", qwt_version="6.3.0"))
+
+    def test_database_tls_selection(self):
+        tasks = load("roles/config-lims-database/tasks/main.yml")
+        tls = next(t for t in tasks if t["name"] == "Install the selected TLS material")
+        self.assertTrue(tls["no_log"])
+        self.assertFalse(tls["diff"])
+        probe = {"ansible.builtin.debug": {"msg": tls["ansible.builtin.copy"]["src"]}, "loop": tls["loop"]}
+        defaults = dict.fromkeys(["us3_db_pass", "gbl_db_pass", "root_db_pass", "us3php_db_pass", "admins_db_pass"], "fixture")
+        for settings, expected in [({}, "server-key.pem"), ({"NO_LIMS": True}, "server-key.pem-2024"),
+                                   ({"NO_LIMS": True, "lims_database_tls_dir": "/test"}, "/test/server-key.pem")]:
+            result = check_tasks([tasks[0], probe], {**defaults, **settings})
+            self.assertIn('"' + expected + '"', result)
+        check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
+
+    def test_smoke_jobs_fit_the_slurm_node(self):
+        templates = ROOT / "roles/build-us-mpi/templates"
+        tasks = []
+        for name in ("testslurm", "testanalysis"):
+            path = templates / (name + ".sh.j2")
+            tasks.append({
+                "name": "Check " + name,
+                "vars": {"script": "{{ lookup('template', '" + str(path) + "') }}"},
+                "ansible.builtin.assert": {"that": [
+                    "script.splitlines() | select('match', '^#SBATCH -n ') | list == ['#SBATCH -n ' ~ expected]",
+                    "'$SLURM_NTASKS' in script",
+                ]},
+            })
+        for cores, expected in (("4", 4), (8, 8), (16, 8)):
+            check_tasks(tasks, dict(slurm_cores=cores, expected=expected,
+                                    mpi_test_path="/tmp/fixture", slurm_sbatch_extras=""))
+
+    def test_repeat_requires_completed_same_release(self):
+        state = load("roles/config-lims-lims/tasks/install-state.yml")
+        block = next(t["block"] for t in state if "completed installation" in t["name"])
+        guards = [t for t in block if "ansible.builtin.assert" in t]
+        self.assertEqual(len(guards), 2)
+        present = {"stat": {"isreg": True}}
+        missing = {"stat": {"exists": False}}
+        inputs = dict(lims_repeat_pending=missing, lims_preflight_global_config=present,
+                      uslims_upgrade_preflight_script=present, site_release_version="4.3.0",
+                      lims_repeat_version={"content": "NC4zLjAK"})
+        check_tasks(guards, inputs)
+        for override in (dict(lims_repeat_pending={"stat": {"exists": True}}),
+                         dict(lims_preflight_global_config=missing), dict(uslims_upgrade_preflight_script=missing),
+                         dict(site_release_version="4.2.0"), dict(lims_os_upgrade=True), dict(NO_LIMS=True)):
+            check_tasks(guards, {**inputs, **override}, expected=2)
+        finish = load("roles/config-lims-lims/tasks/finish.yml")[-1]
+        check_tasks([finish], dict(lims_repeat_install=True, lims_upgrade_not_run=["busy"],
+                                   lims_fresh_install_pending=missing), expected=2)
+
+    def test_binary_repeat_requires_same_selection(self):
+        state = load("roles/config-lims-lims/tasks/install-state.yml")
+        guard = next(t for t in state if "Refuse implicit" in t["name"])
+        identity = {"version": "4.3.0-dev", "digests": {"desktop": "a" * 64}}
+        checksum = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        exists = {"stat": {"exists": True}}
+        inputs = dict(lims_packages_identity=identity, lims_install_method="bundle",
+                      lims_package_record={"stat": {"exists": True, "checksum": checksum}},
+                      lims_preflight_global_config=exists, uslims_upgrade_preflight_script=exists)
+        check_tasks([guard], inputs)
+        for override in (dict(lims_install_method="source"), dict(lims_packages_identity={"version": "other"}),
+                         dict(lims_package_record={"stat": {"exists": False}})):
+            check_tasks([guard], {**inputs, **override}, expected=2)
+
+    def test_server_uses_single_lock_and_shared_configuration(self):
+        tasks = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        roles = [(t["ansible.builtin.import_role"], t.get("when", "")) for t in tasks if "ansible.builtin.import_role" in t]
+        package_calls = [role["tasks_from"] for role, _ in roles if role["name"] == "lims_packages"]
+        self.assertEqual(package_calls, ["verify-inputs", "install", "activate"])
+        shared = {"config-lims-database", "config-lims-apache", "config-lims-php", "config-lims-lims",
+                  "config-lims-slurm", "config-lims-mpi-runtime", "start-lims-services", "config-lims-backup"}
+        for role, condition in roles:
+            if role["name"] in shared:
+                self.assertNotIn("lims_install_method", condition)
+                shared.discard(role["name"])
+            if role["name"].startswith("build-") and "tasks_from" not in role:
+                self.assertIn("lims_install_method == 'source'", condition)
+        self.assertFalse(shared)
+
+    def test_repeat_requires_clean_dbutils_and_idle_queues(self):
+        check = load("roles/lims_maintenance/tasks/repeat-status.yml")[-2]
+        note = ("  [note ] --status: the host is running (gridctl service running; LIMS cron entries active; "
+                "php /home/us3/lims/database/utils/uslims_upgrade.php --cron-off --apply turns them off); continuing read-only")
+        summary = "SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0"
+        idle = dict(rc=0, stdout="", stderr="")
+        for lines, queue, jobs, expected in [
+                ([note, summary], "", "idle", True),
+                ([note, summary], "123", "idle", False),
+                ([note, summary], "", "busy", False),
+                ([note, summary, summary], "", "idle", False),
+                ([note, summary.replace("pending=0", "pending=1")], "", "idle", False),
+                ([note, summary.replace("instance_failures=0", "instance_failures=1")], "", "idle", False),
+                ([note.replace("gridctl", "squeue failed; gridctl"), summary], "", "idle", False),
+                ([note, "  [busy ] active connection", summary], "", "idle", False)]:
+            assertion = {"ansible.builtin.assert": {"that": ["lims_repeat_converged == expected"]}}
+            check_tasks([check, assertion], dict(lims_repeat_status=dict(idle, stdout_lines=lines),
+                        lims_repeat_queue=dict(idle, stdout=queue), lims_repeat_jobs=dict(idle, stdout=jobs),
+                        expected=expected))
+
+    def test_slurm_is_ready_before_dbutils(self):
+        play = (ROOT / "install-lims-server-playbook.yml").read_text()
+        probe = play.index("register: lims_queue_probe")
+        self.assertLess(play.index("name: config-lims-slurm"), probe)
+        self.assertLess(probe, play.index("- name: Install and configure LIMS"))
+        self.assertIn("until: lims_queue_probe.rc == 0", play)
+
+    def test_package_selection_requires_matching_platform_and_components(self):
+        tasks = load("roles/lims_packages/tasks/validate.yml")[:2]
+        item = dict(kind="runtime_archive", name="mpi", path="artifacts/mpi.tar", sha256="a" * 64)
+        inputs = dict(ansible_facts=dict(distribution="OracleLinux", distribution_major_version="10",
+                                         architecture="x86_64"), site_release_version="4.3.0-dev",
+                      qt_version="6.12.0", lims_install_method="bundle", lims_packages_channel="nightly",
+                      lims_packages_platform=dict(id="ol10", architecture="x86_64"), lims_packages_root="/opt/input",
+                      lims_packages_required=["mpi"], lims_packages_artifacts=[item])
+        check_tasks(tasks, inputs)
+        for override in (dict(lims_packages_platform=dict(id="ol10", architecture="aarch64")),
+                         dict(lims_packages_required=["mpi", "web"]), dict(lims_install_method="source"),
+                         dict(lims_packages_artifacts=[dict(item, path="../outside")])):
+            check_tasks(tasks, {**inputs, **override}, expected=2)
+
+    def test_conversion_refuses_ambiguous_or_incomplete_results(self):
+        tasks = load("roles/lims_maintenance/tasks/conversion.yml")[1:]
+        clean = "SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0"
+        pending = clean.replace("pending=0", "pending=1")
+        for step, rc, lines, expected in [
+            ("check", 0, [pending], 0), ("verify", 0, [clean], 0),
+            ("verify", 0, [pending], 2), ("apply", 1, [clean], 2),
+            ("check", 0, [clean, clean], 2), ("check", 0, [], 2),
+            ("check", 0, [clean.replace("input=0", "input=1")], 2),
+            ("apply", 0, [clean.replace("instance_failures=0", "instance_failures=1")], 2),
+        ]:
+            result = check_tasks(tasks, dict(site_release_version="4.3.0-dev",
+                                 lims_conversion_step=step, release_gate_instances={"files": []},
+                                 lims_maintenance_conversion={"rc": rc, "stdout_lines": ["private diagnostic", *lines]}),
+                                 expected=expected)
+            self.assertNotIn("private diagnostic", result)
+
+    def test_conversion_inputs_are_explicit_and_allowlisted(self):
+        guard = load("convert.yml")[0]["tasks"][1]
+        task = load("roles/lims_maintenance/tasks/conversion.yml")[0]
+        probe = {"ansible.builtin.debug": {"msg": task["ansible.builtin.command"]["argv"]}, "vars": task["vars"]}
+        bare = check_tasks([guard, probe], dict(lims_conversion_step="check"))
+        self.assertNotIn("--single-tenant", bare)
+        settings = dict(single_tenant="no", local_cluster="us3iab-node0", site_admin_email="ops@example.invalid")
+        result = check_tasks([guard, probe], dict(lims_conversion_step="apply", lims_conversion_settings=settings))
+        for value in ["--apply", "--default-local-cluster", "--single-tenant", "--site-admin-email", *settings.values()]:
+            self.assertIn(value, result)
+        for bad in [dict(single_tenant=True), dict(local_cluster="--apply"), dict(site_admin_email="a b"),
+                    dict(accept_host_keys=True)]:
+            check_tasks([guard], dict(lims_conversion_settings=bad), expected=2)
+
+    def test_gridctl_requires_tenant_workers_except_on_confirmed_empty_server(self):
+        query, classify, guard, _ = load("roles/start-lims-services/tasks/main.yml")[-4:]
+        empty = dict(core=3, tenants=0, registrations=0)
+        base = ["listen    11 running", "manage   12 running", "submit    not running", "esign    not running"]
+        full = ["listen 11 running", "manage 12 running", "submit 13 running", "esign 14 running"]
+        for counts, status, expected in [(empty, base, 0), (empty, base[1:], 2), (None, full, 0),
+                                         (None, base, 2), (dict(empty, tenants=1), base, 2),
+                                         (dict(empty, registrations=1), base, 2), (dict(empty, core=2), base, 2),
+                                         (None, full[:3] + [full[0]], 2)]:
+            inventory = dict(skipped=True) if counts is None else dict(query_result=[[counts]])
+            check_tasks([classify, guard], dict(lims_tenant_inventory=inventory,
+                                                lims_services_status=dict(stdout_lines=status)), expected)
+        settings = dict(lims_install_demo=False, lims_pre_430=False, lims_installed_docroots=dict(matched=0))
+        probe = {"ansible.builtin.set_fact": {"queried": True}, "when": query["when"]}
+        for override in [{}, dict(lims_install_demo=True), dict(lims_export={}), dict(lims_pre_430=True),
+                         dict(lims_installed_docroots=dict(matched=1)),
+                         dict(lims_installed_docroots=dict(matched=0, skipped_paths={"site": "missing"}))]:
+            check_tasks([probe, {"ansible.builtin.assert": {"that": "queried == expected"}}],
+                        dict(settings, **override, queried=False, expected=not override))
+
+    def test_overlay_uses_php_account_primary_group_like_dbutils(self):
+        pool = (ROOT / "roles/config-lims-php/files/www.conf").read_text().splitlines()
+        account = next(line.split("=", 1)[1].strip() for line in pool if line.startswith("user ="))
+        users = load("roles/config-lims-us3-user/tasks/main.yml")
+        user = next(t["ansible.builtin.user"] for t in users
+                    if t.get("ansible.builtin.user", {}).get("name") == account)
+        tasks = load("roles/config-lims-dbinst-base/tasks/main.yml")
+        overlay = next(t["ansible.builtin.file"] for t in tasks
+                       if t.get("ansible.builtin.file", {}).get("path", "").endswith("/instances"))
+        self.assertEqual((overlay["owner"], overlay["group"], overlay["mode"]), (account, user["group"], "2750"))
+
+    def test_instance_counts_exclude_upload_and_template_directories(self):
+        for path in ["release-gate/tasks/checkouts.yml", "start-lims-services/tasks/main.yml"]:
+            discovery = next(task["ansible.builtin.find"] for task in load("roles/" + path)
+                             if task.get("ansible.builtin.find", {}).get("patterns") == "uslims3_*")
+            self.assertCountEqual(discovery["excludes"], ["uslims3_newlims", "uslims3_data"])
+
+    def test_qt6_build_space_only_applies_to_builds(self):
+        tasks = load("roles/build-qt6/tasks/main.yml")
+        build = next(t for t in tasks if "block" in t)
+        space = dict(build["block"][1], when=build["when"])
+        complete = [dict(stat=dict(isreg=True)) for _ in tasks[0]["loop"]]
+        inputs = dict(qt6_files=dict(results=complete), qt6_pending=dict(stat=dict(exists=False)),
+                      qt6_space=dict(stdout_lines=["Avail", "  1024"]))
+        check_tasks([space], inputs)
+        for change in [dict(qt_force_rebuild=True), dict(qt6_pending=dict(stat=dict(exists=True))),
+                       dict(qt6_files=dict(results=complete[:-1] + [dict(stat=dict(exists=False))]))]:
+            check_tasks([space], dict(inputs, **change), expected=2)
+        inputs["qt_force_rebuild"] = True
+        for free, expected in [(70 * 1024 ** 3, 0), (70 * 1024 ** 3 - 1, 2), ("unknown", 2)]:
+            check_tasks([space], dict(inputs, qt6_space=dict(stdout_lines=["Avail", str(free)])), expected)
+
+    def test_php_socket_recovery(self):
+        task = next(t for t in load("roles/config-lims-php/tasks/main.yml") if t.get("register") == "lims_php_socket")
+        self.assertEqual(task["notify"], "restart php-fpm")
+        healthy = dict(exists=True, issock=True, pw_name="us3", gr_name="apache", mode="0660")
+        guard = {"ansible.builtin.assert": {"that": ["(" + task["changed_when"] + ") == needs_restart"]}}
+        for changes in [{}, dict(issock=False), dict(mode="0600"), dict(pw_name="root"), dict(gr_name="root"), dict(exists=False)]:
+            stat = changes if "exists" in changes else {**healthy, **changes}
+            check_tasks([guard], dict(lims_php_socket=dict(stat=stat), needs_restart=bool(changes)))
+
+    def test_slurm_selection_matches_installed_profile(self):
+        tasks = load("roles/lims_packages/tasks/slurm.yml")
+        names = ["slurm", "slurm-slurmctld", "slurm-slurmd"]
+        artifacts = [dict(name=n, kind="rpm", path=n + ".rpm", sha256="a" * 64) for n in names]
+        facts = dict(distribution="OracleLinux", distribution_major_version="10", architecture="x86_64")
+        inputs = dict(ansible_facts=facts, lims_packages_root="/stage", lims_packages_artifacts=artifacts)
+        check_tasks(tasks[:2], inputs)
+        for bad in [artifacts[:-1], artifacts + artifacts[:1], artifacts + [dict(artifacts[0], name="other")]]:
+            check_tasks(tasks[:2], dict(inputs, lims_packages_artifacts=bad), expected=2)
+        for version, expected in [("26.05.5", 0), ("26.05.4", 2)]:
+            result = dict(item=artifacts[0], stdout="slurm-" + version + "-1.el10.x86_64")
+            check_tasks([tasks[3]], dict(slurm_ver="26.05.5", lims_packages_headers=dict(results=[result])), expected)
+
+    def test_rpm_signatures_are_required_even_for_a_matching_digest(self):
+        task = next(t for t in load("roles/lims_packages/tasks/verify-inputs.yml") if "lims_packages_signature" == t.get("register"))
+        guard = {"ansible.builtin.assert": {"that": ["not (" + task["failed_when"] + ")"]}}
+        for code, status, expected in [(0, "digests signatures OK", 0), (0, "digests OK", 2),
+                                       (1, "digests signatures OK", 2), (1, "SIGNATURES NOT OK", 2)]:
+            check_tasks([guard], dict(lims_packages_signature=dict(rc=code, stdout="/tmp/test.rpm: " + status)), expected)
+
+    def test_conversion_requires_offline_upgrade_approval(self):
+        task = load("convert.yml")[0]["tasks"][0]
+        inputs = dict(ansible_facts={"os_family": "RedHat", "distribution_major_version": "8"},
+                      lims_conversion_from="4.2.0", lims_operation="conversion-apply",
+                      lims_os_upgrade=False, lims_install_method="source", site_release_version="4.3.0-dev",
+                      site_release="main", lims_conversion_approval="localhost@main", lims_restore_point="backup")
+        check_tasks([task], inputs)
+        for override in (dict(lims_conversion_approval="other@main"), dict(lims_restore_point=""),
+                         dict(lims_os_upgrade=True), dict(lims_conversion_from="4.3.0")):
+            check_tasks([task], {**inputs, **override}, expected=2)
+
+    def test_site_policy_inputs_and_digest(self):
+        tasks = load("roles/lims_selinux/tasks/preflight.yml")
+        digest = "a" * 64
+        inputs = dict(ansible_facts={"selinux": {"status": "enabled", "type": "targeted"}},
+                      lims_selinux_file="/tmp/test.cil", lims_selinux_module="test_site",
+                      lims_selinux_sha256=digest, lims_selinux_relabel_paths=["/srv/example"],
+                      lims_selinux_fcontexts=[{"target": "/srv/example(/.*)?", "setype": "httpd_sys_content_t"}],
+                      lims_selinux_source={"stat": {"isreg": True, "checksum": digest}})
+        checks = [task for task in tasks if "ansible.builtin.assert" in task]
+        for task in checks:
+            task.pop("no_log", None)
+        check_tasks(checks, inputs)
+        for override in (dict(ansible_facts={}), dict(lims_selinux_module="../test"),
+                         dict(lims_selinux_relabel_paths=["/srv/.."]), dict(lims_selinux_sha256="b" * 64)):
+            check_tasks(checks, {**inputs, **override}, expected=2)
+
+    def test_service_ssh_directory_only_when_required(self):
+        tasks = load("roles/config-lims-us3-user/tasks/main.yml")
+        task = next(t for t in tasks if "lims_us3_ssh_dir" in t.get("vars", {}))
+        self.assertEqual(task["become_user"], "us3")
+        self.assertEqual(task["vars"]["lims_us3_ssh_dir"], "{{ user_home }}/us3/.ssh")
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder, "us3")
+            home.mkdir()
+            ssh = home / ".ssh"
+            play = Path(folder, "test.yml")
+
+            def execute(paths, code=0):
+                variables = dict(user_home=folder, lims_selinux_relabel_paths=paths)
+                play.write_text(yaml.safe_dump([dict(hosts="localhost", gather_facts=False, vars=variables,
+                                                     tasks=[dict(task, become=False)])]))
+                run = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(play)],
+                                     cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+                self.assertEqual(run.returncode, code, run.stdout)
+                return run.stdout
+
+            self.assertIn("changed=0", execute([]))
+            self.assertFalse(ssh.exists())
+            self.assertIn("changed=1", execute([str(ssh)]))
+            self.assertEqual(ssh.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(list(ssh.iterdir()), [])
+            self.assertIn("changed=0", execute([str(ssh)]))
+            ssh.rmdir()
+            ssh.symlink_to(home)
+            execute([str(ssh)], 2)
+
+    def test_selinux_release_boundary(self):
+        play = load("install-lims-server-playbook.yml")[0]
+        tasks = play["pre_tasks"] + play["tasks"][1]["block"]
+        selected = [t for t in tasks if t.get("ansible.builtin.import_role", {}).get("name") == "lims_selinux"]
+        self.assertEqual([t["ansible.builtin.import_role"]["tasks_from"] for t in selected],
+                         ["preflight", "main", "labels", "verify"])
+        disable, = [t for t in tasks if "ansible.posix.selinux" in t]
+        flag = load("roles/release-gate/tasks/checkouts.yml")[0]
+        for version, el, legacy in (("4.2.0", "8", True), ("4.3.0-dev", "10", False)):
+            assertions = [f"({disable['when']}) == {legacy}"]
+            assertions.extend(f"({t['when']}) == {not legacy}" for t in selected)
+            check_tasks([flag, {"ansible.builtin.assert": {"that": assertions}}],
+                        dict(site_release_version=version, ansible_facts={"distribution_major_version": el}))
+
+    def test_demo_selection_does_not_disable_services_or_backups(self):
+        block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
+        names = ["install-demo-dbinst", "start-lims-services", "config-lims-backup"]
+        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        self.assertTrue(any("ansible.builtin.template" in t and "when" not in t for t in demo))
+        gate = next(t for t in demo if t.get("ansible.builtin.import_tasks") == "demo.yml")
+        selected = []
+        for task in block:
+            role = task.get("ansible.builtin.import_role", {}).get("name")
+            if role in names:
+                condition = task.get("when", True)
+                if role == "install-demo-dbinst":
+                    self.assertIs(condition, True)
+                    condition = gate["when"]
+                selected.append({"ansible.builtin.set_fact": {"ran": "{{ ran + [role_name_under_test] }}"},
+                                 "vars": {"role_name_under_test": role}, "when": condition})
+        selected.append({"ansible.builtin.assert": {"that": "ran == expected"}})
+        defaults = load("roles/site-release-defaults/defaults/main.yml")
+        self.assertIs(defaults["lims_install_demo"], True)
+        self.assertEqual(defaults["lims_install_method"], "source")
+        for choice, expected in [(True, names), (False, names[1:]), ("false", names[1:])]:
+            check_tasks(selected, dict(ran=[], lims_install_demo=choice, expected=expected))
+
     def test_time_zone_grants_only_precede_idle_modern_apply(self):
         block = load("roles/lims_maintenance/tasks/main.yml")[-1]["block"]
         apply_index = next(i for i, task in enumerate(block)
@@ -57,7 +439,7 @@ class RoleContracts(unittest.TestCase):
 
     def test_cluster_user_updates(self):
         site = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
-        demo = load("roles/install-demo-dbinst/tasks/main.yml")
+        demo = load("roles/install-demo-dbinst/tasks/demo.yml")
         def selection(tasks):
             return next(t for t in tasks if t.get("ansible.builtin.include_role", {}).get(
                 "tasks_from") == "cluster-authorizations.yml")
@@ -207,7 +589,7 @@ class RoleContracts(unittest.TestCase):
         for path, operation, suffix in [
             ("install-lims-server-playbook.yml", "preflight", "preflight"),
             ("roles/config-lims-lims/tasks/lims-tasks.yml", "host", "idle"),
-            ("roles/install-demo-dbinst/tasks/main.yml", "demo", "idle-demo"),
+            ("roles/install-demo-dbinst/tasks/demo.yml", "demo", "idle-demo"),
         ]:
             tasks = load(path)
             if operation == "preflight":

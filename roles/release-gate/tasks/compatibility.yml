@@ -1,6 +1,45 @@
 ---
 # Check the requested build before touching the host. The per-checkout gate
 # still compares the full VERSION (including a development suffix) and Git ref.
+- name: Reject unsupported installation methods before downloading source
+  ansible.builtin.assert:
+    that:
+      - lims_install_method in ['source', 'package', 'bundle']
+      - >-
+        lims_install_method == 'source' or
+        (lims_packages_artifacts is defined and lims_packages_platform is defined
+         and not lims_os_upgrade | default(false) | bool and not NO_LIMS | default(false) | bool)
+    fail_msg: Unsupported installation method or missing binary manifest. Use source, package or bundle for a new server.
+    quiet: true
+
+- name: Keep separately staged Slurm RPMs limited to OL10 source installs
+  ansible.builtin.assert:
+    that:
+      - lims_install_method == 'source'
+      - ansible_facts.distribution_major_version | int == 10
+      - ansible_facts.distribution == 'OracleLinux' and ansible_facts.architecture == 'x86_64'
+      - lims_slurm_rpms is mapping and lims_slurm_rpms.root is defined and lims_slurm_rpms.artifacts is defined
+    fail_msg: Supply lims_slurm_rpms only for an OL10 x86_64 source installation.
+    quiet: true
+  when: lims_slurm_rpms is defined
+
+- name: Require GNOME remote login and PAM for GMP validation
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution_major_version | int == 10
+      - remote_desktop | default('') == 'gnome-rdp'
+      - lims_enable_gmp | default(false) | bool
+      - lims_enable_pam | default(false) | bool
+    fail_msg: GMP validation requires GNOME Remote Desktop and PAM on EL10.
+    quiet: true
+  when: lims_validation_gmp | default(false) | bool
+
+- name: Validate the optional Demo selection
+  ansible.builtin.assert:
+    that: lims_install_demo | string | lower in ['0', '1', 'true', 'false', 'yes', 'no', 'on', 'off']
+    fail_msg: Set lims_install_demo to true or false.
+    quiet: true
+
 - name: Validate the LIMS installation switch
   ansible.builtin.assert:
     that:

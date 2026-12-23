@@ -1,0 +1,37 @@
+---
+- name: Require a pinned single-instance export for a fresh LIMS installation
+  ansible.builtin.assert:
+    that:
+      - lims_site_install | default(false) | bool
+      - not lims_os_upgrade | default(false) | bool
+      - not lims_install_demo | bool
+      - not NO_LIMS | default(false) | bool
+      - site_release_version.split('-')[0] == '4.3.0'
+      - us3_db_name | default('newus3') == 'newus3'
+      - www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') == '/srv/www/htdocs/uslims3'
+      - lims_export.file is match('^/.+[.]tar$')
+      - lims_export.sha256 is match('^[0-9a-f]{64}$')
+      - lims_export.host is match('^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$')
+      - lims_export.database is match('^uslims3_[A-Za-z0-9_]{1,56}$')
+      - lims_export.database | lower not in ['uslims3_demo', 'uslims3_global', 'uslims3_newlims']
+      - hostname is match('^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$')
+      - ipaddr_ext is match('^[0-9a-fA-F:.]+$')
+    quiet: true
+    fail_msg: Use site.yml with Demo disabled and a supported 4.3.0 site export.
+
+- name: Validate the private archive on the controller before reserving the server
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ playbook_dir }}/scripts/check_export.py"
+      - "{{ lims_export.file }}"
+      - "{{ lims_export.sha256 }}"
+      - "{{ lims_export.host }}"
+      - "{{ lims_export.database }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  no_log: true
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"

@@ -44,6 +44,26 @@
         tasks_from: compatibility
       tags: [always, compatibility]
 
+    - name: Validate the binary server profile
+      ansible.builtin.import_role:
+        name: lims_packages
+        tasks_from: server
+      when: lims_install_method != 'source'
+      tags: [always]
+
+    - name: Check optional site data before provisioning
+      ansible.builtin.import_role:
+        name: install-demo-dbinst
+        tasks_from: validate-export
+      when: lims_export is defined
+      tags: [always]
+
+    - name: Check the site policy before provisioning
+      ansible.builtin.import_role:
+        name: lims_selinux
+        tasks_from: preflight
+      when: ansible_facts['distribution_major_version'] | int == 10
+
     - name: Check deployment inputs before reserving the server
       ansible.builtin.import_role:
         name: site-release-defaults
@@ -98,6 +118,12 @@
           ansible.builtin.import_role:
             name: release-gate
             tasks_from: os-upgrade.yml
+        - name: Verify all staged binary inputs before changing the installation
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: verify-inputs
+          when: lims_install_method != 'source'
+
         - name: Recover an interrupted crontab update
           ansible.builtin.import_role:
             name: lims_maintenance
@@ -118,21 +144,43 @@
             - uslims_upgrade_preflight_script.stat.exists
             - not lims_fresh_install_pending.stat.exists
 
+        - name: Install the selected binary distribution under the server reservation
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: install
+          when: lims_install_method != 'source'
+
+        - name: Activate the verified application distribution
+          ansible.builtin.import_role:
+            name: lims_packages
+            tasks_from: activate
+          when: lims_install_method != 'source'
+
         - name: Configure package sources after release and upgrade preflight
           ansible.builtin.import_role:
             name: config-lims-repo
             tasks_from: bootstrap
+          when: lims_install_method == 'source'
 
         - name: Disable SELinux for the existing deployment layout
           ansible.posix.selinux:
             state: disabled
+          when: lims_pre_430 | bool
 
         # This installer intentionally updates all EL packages before the build.
         - name: Update system  # noqa: package-latest
           ansible.builtin.yum:
             name: "*"
             state: latest
-          when: ansible_facts['os_family'] == "RedHat"
+          when:
+            - lims_install_method == 'source' and ansible_facts['os_family'] == "RedHat"
+            - not lims_repeat_install | default(false) | bool
+
+        - name: Install the approved site policy
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: main
+          when: ansible_facts['distribution_major_version'] | int == 10
 
         - name: Run pending setup handlers before provisioning
           ansible.builtin.meta: flush_handlers
@@ -156,9 +204,18 @@
         - name: Configure package repositories
           ansible.builtin.import_role:
             name: config-lims-repo
+          when: lims_install_method == 'source'
         - name: Prepare the service account and source trees
           ansible.builtin.import_role:
             name: config-lims-us3-user
+        - name: Activate the packaged MPI analysis tree for the service account
+          ansible.builtin.file:
+            src: "/opt/usiab/releases/{{ lims_packages_selected.analysis }}"
+            dest: "{{ user_home }}/us3/cluster"
+            state: link
+            follow: false
+          when: lims_install_method != 'source'
+
         - name: Configure MariaDB
           ansible.builtin.import_role:
             name: config-lims-database
@@ -173,34 +230,70 @@
             name: config-web-hardening
           vars:
             web_hardening_mode: apply
+        - name: Apply web service changes before database updates and long builds
+          ansible.builtin.meta: flush_handlers
+
+        # Packaged squeue exists before slurm.conf. dbutils refuses an unreadable
+        # queue, so bring the controller up before the first maintenance call.
+        - name: Configure Slurm
+          ansible.builtin.import_role:
+            name: config-lims-slurm
+        - name: Apply Slurm service changes before checking the queue
+          ansible.builtin.meta: flush_handlers
+
+        - name: Wait for the packaged queue to answer as the dbutils service account
+          ansible.builtin.command:
+            argv: [squeue, -h, -u, us3, -o, "%i"]
+          become: true
+          become_user: us3
+          register: lims_queue_probe
+          changed_when: false
+          until: lims_queue_probe.rc == 0
+          retries: 10
+          delay: 3
+          when:
+            - lims_hostnative | default(false) | bool
+            - not ansible_check_mode
+
         - name: Install and configure LIMS
           ansible.builtin.import_role:
             name: config-lims-lims
 
-        - name: Configure Slurm
-          ansible.builtin.import_role:
-            name: config-lims-slurm
         - name: Build Qt 5
           ansible.builtin.import_role:
             name: build-qt
-          when: qt_major_version is version('6', '<')
+          when: lims_install_method == 'source' and qt_major_version is version('6', '<')
         - name: Build Qt 6
           ansible.builtin.import_role:
             name: build-qt6
-          when: qt_major_version is version('6', '>=')
+          when: lims_install_method == 'source' and qt_major_version is version('6', '>=')
         - name: Build Qwt
           ansible.builtin.import_role:
             name: build-qwt
+          when: lims_install_method == 'source'
         - name: Build UltraScan
           ansible.builtin.import_role:
             name: build-us3
+          when: lims_install_method == 'source'
         - name: Build MPICH
           ansible.builtin.import_role:
             name: build-mpich
+          when: lims_install_method == 'source'
         - name: Build the analysis executable
           ansible.builtin.import_role:
             name: build-us-mpi
-        - name: Verify the MPI runtime after both builds
+          when: lims_install_method == 'source'
+        - name: Install the packaged desktop environment module
+          ansible.builtin.import_role:
+            name: build-us3
+            tasks_from: runtime
+          when: lims_install_method != 'source'
+        - name: Install the packaged analysis environment module
+          ansible.builtin.import_role:
+            name: build-us-mpi
+            tasks_from: runtime
+          when: lims_install_method != 'source'
+        - name: Verify the selected MPI runtime
           ansible.builtin.import_role:
             name: config-lims-mpi-runtime
           when: not lims_pre_430 | default(false) | bool
@@ -212,7 +305,9 @@
         - name: Configure the EL10 VNC server
           ansible.builtin.import_role:
             name: install-vncserver-el10
-          when: ansible_facts['distribution_major_version'] | int >= 10
+          when:
+            - ansible_facts['distribution_major_version'] | int >= 10
+            - not (lims_hostnative | default(false) | bool or lims_validation_gmp | default(false) | bool)
         - name: Configure mail
           ansible.builtin.import_role:
             name: install-postfix
@@ -222,9 +317,11 @@
         - name: Install Google fonts
           ansible.builtin.import_role:
             name: install-google-fonts
+          when: lims_install_method == 'source'
         - name: Install Microsoft core fonts
           ansible.builtin.import_role:
             name: install-msttcore-fonts
+          when: lims_install_method == 'source'
         - name: Install the reverse tunnel
           ansible.builtin.import_role:
             name: install-reverse-tunnel-service
@@ -238,9 +335,10 @@
           ansible.builtin.import_role:
             name: restart-php-fpm
 
-        - name: Install the Demo instance
+        - name: Prepare dbutils and optionally install the Demo instance
           ansible.builtin.import_role:
             name: install-demo-dbinst
+          environment: "{{ lims_packages_git_environment | default({}) }}"
         - name: Apply site cluster choices to explicitly requested existing instances
           ansible.builtin.include_role:
             name: config-lims-lims
@@ -252,6 +350,12 @@
           when:
             - not NO_LIMS | default(false) | bool
             - lims_cluster_targets | length > 0
+
+        - name: Label installed LIMS files before starting services
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: labels
+          when: ansible_facts['distribution_major_version'] | int == 10
 
         - name: Start LIMS services after the last dbutils call
           ansible.builtin.import_role:
@@ -270,9 +374,16 @@
         - name: Configure authentication messages
           ansible.builtin.import_role:
             name: config-authentication-messages
+          when: ansible_facts['distribution_major_version'] | int < 10
 
         - name: Finish service handlers before marking the installation complete
           ansible.builtin.meta: flush_handlers
+
+        - name: Check enforcement and server services
+          ansible.builtin.import_role:
+            name: lims_selinux
+            tasks_from: verify
+          when: ansible_facts['distribution_major_version'] | int == 10
 
         - name: Report incomplete work and finalize a successful installation
           ansible.builtin.import_role:

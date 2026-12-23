@@ -4,6 +4,7 @@
     manager: auto
 
 - name: Install slurm dependencies
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     enablerepo: "{{ powertools }}"
     name:
@@ -30,7 +31,9 @@
   ansible.builtin.dnf:
     name: dbus-devel
     state: present
-  when: ansible_facts['distribution_major_version'] | int >= 10
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['distribution_major_version'] | int >= 10
 
 - name: Check if munge key already exists
   ansible.builtin.stat:
@@ -51,10 +54,22 @@
   notify:
     - restart munge
 
+- name: Consume an explicitly supplied signed Slurm release
+  ansible.builtin.include_role:
+    name: lims_packages
+    tasks_from: slurm
+  vars:
+    lims_packages_root: "{{ lims_slurm_rpms.root }}"
+    lims_packages_artifacts: "{{ lims_slurm_rpms.artifacts }}"
+  when: lims_slurm_rpms is defined
+
 # Build only on hosts without Slurm. Isolate each build so an old RPM
 # or a failed checksum can never supply a package to the install task.
 - name: Build and install Slurm from the selected source
-  when: "'slurm' not in ansible_facts.packages and not ansible_check_mode"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - lims_slurm_rpms is undefined
+    - "'slurm' not in ansible_facts.packages and not ansible_check_mode"
   block:
     - name: Download and verify the selected Slurm archive
       ansible.builtin.get_url:
@@ -137,6 +152,14 @@
 - name: Check the host for Slurm memory enforcement
   ansible.builtin.include_tasks: mem-enforce-check.yml
   when: slurm_mem_enforce | bool
+
+- name: Create the Slurm configuration directory before rendering controller settings
+  ansible.builtin.file:
+    path: /etc/slurm
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 - name: Config slurm.conf
   ansible.builtin.template:

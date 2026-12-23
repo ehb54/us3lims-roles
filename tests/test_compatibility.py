@@ -87,6 +87,56 @@ class CompatibilityTests(unittest.TestCase):
             with self.subTest(field=next(iter(overrides))):
                 self.check_request(8, {**inputs, **overrides}, error, tag="site-inputs")
 
+    def test_installer_selection(self):
+        for play in ("site.yml", LEGACY):
+            inputs = dict(LIMS43, **QT6, lims_operation="install")
+            self.check_request(10, dict(inputs, lims_install_method="source", lims_install_demo=False), play=play)
+            for method in ("package", "bundle", "", "soruce", None):
+                with self.subTest(play=play, method=method):
+                    self.check_request(10, dict(inputs, lims_install_method=method),
+                                       "Unsupported installation method", play=play)
+            self.check_request(8, dict(inputs, lims_slurm_rpms={}), "Supply lims_slurm_rpms", play=play)
+            self.check_request(10, dict(inputs, lims_install_demo="typo"), "lims_install_demo", play=play)
+
+    def test_gmp_validation_desktop(self):
+        settings = dict(LIMS43, **QT6, lims_operation="install", lims_validation_gmp=True,
+                        remote_desktop="gnome-rdp", lims_enable_gmp=True, lims_enable_pam=True)
+        self.check_request(10, settings)
+        for change in [dict(remote_desktop="tigervnc"), dict(remote_desktop="xrdp"), dict(lims_enable_pam=False)]:
+            self.check_request(10, {**settings, **change}, "GMP validation requires")
+        self.check_request(10, dict(settings, lims_validation_gmp=False, remote_desktop="tigervnc"))
+
+    def test_offline_profile_at_both_entry_points(self):
+        names = ["us3_sql", "us3lims_dbutils", "us3lims_gridctl", "us3lims_common", "us3lims_webinfo",
+                 "us3lims_newinst", "us3lims_dbinst"]
+        items = [dict(kind="git_bundle", name=name, commit="a" * 40, path=name + ".bundle") for name in names]
+        items.extend(dict(name=name, kind="runtime_archive", path=name + ".tar") for name in ["desktop", "analysis"])
+        items.append(dict(kind="rpm", name="base", path="base.rpm"))
+        for item in items:
+            item["sha256"] = "b" * 64
+        settings = dict(LIMS43, **QT6, lims_operation="install", lims_packages_channel="nightly",
+                        ansible_facts=dict(os_family="RedHat", distribution_major_version="10",
+                                           distribution="OracleLinux", architecture="x86_64"),
+                        lims_packages_platform=dict(id="ol10", architecture="x86_64", version="4.3.0-dev",
+                                                    qt="6.12.0", qwt="6.3.0"),
+                        lims_packages_artifacts=items, lims_packages_root="/opt/input",
+                        lims_packages_required=["desktop", "analysis"])
+        for play, method in [("site.yml", "bundle"), (LEGACY, "package")]:
+            inputs = dict(settings, lims_install_method=method)
+            self.check_request(10, inputs, play=play)
+            self.check_request(10, dict(inputs, lims_packages_artifacts=items[1:]),
+                               "Supply the matching OL10", play=play)
+        native = [dict(name=name, path=name + ".tar", sha256="a" * 64,
+                       kind="rpm_repository" if name == "offline" else "runtime_archive")
+                  for name in ("offline", "desktop", "analysis", "hostnative")]
+        inputs = dict(settings, lims_install_method="package", lims_install_demo=False, lims_packages_artifacts=native)
+        self.check_request(10, inputs)
+        for invalid in [dict(lims_install_demo=True), dict(lims_packages_channel="release"),
+                        dict(lims_packages_artifacts=native[:-1]), dict(lims_packages_artifacts=native + items[:1])]:
+            self.check_request(10, dict(inputs, **invalid), "Supply the matching OL10")
+        self.check_request(10, dict(settings, lims_install_method="bundle", self_signed="no"),
+                           "Supply the matching OL10")
+
     def test_matrix(self):
         for release in (LIMS42, LIMS43):
             for el in (8, 10):
@@ -194,6 +244,9 @@ class CompatibilityTests(unittest.TestCase):
         self.assertLess(state, preflight)
         self.assertLess(preflight, bootstrap)
         self.assertLess(bootstrap, position("name", "Update system"))
+        web = position("ansible.builtin.import_role", {"name": "config-web-hardening"})
+        lims = position("ansible.builtin.import_role", {"name": "config-lims-lims"})
+        self.assertTrue(any(t.get("ansible.builtin.meta") == "flush_handlers" for t in tasks[web + 1:lims]))
 
 
 if __name__ == "__main__":

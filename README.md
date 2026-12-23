@@ -37,7 +37,200 @@ existing global configuration or an existing dbutils upgrade script.
 For existing inventories, `install-lims-server-playbook.yml` still targets
 `example-host`. Use that command for same-release maintenance and resuming
 a partial installation. Neither command initiates a release transition.
+For a repeat run set `lims_repeat_install: true` with the maintenance entry.
+It requires a completed server, matching dbutils VERSION and the original
+binary selection where applicable. Skipped dbutils operations fail a repeat.
 Keep the inventory and encrypted site variables outside this repository.
+
+### Installation choices
+
+Both server entry points default to `lims_install_method: source`. They
+download and build from source. An explicit unsupported method fails during
+compatibility checks before package changes or source downloads.
+
+Set `lims_install_demo: false` to skip the bundled Demo archive, import and
+Demo-specific maintenance. Leave LIMS enabled. The server still prepares
+dbutils credentials, starts services and configures backups. This setting
+does not delete an existing instance or exclude it from host-wide dbutils
+checks. Keep the setting in inventory for subsequent runs. Omitting it or
+setting it back to true restores the bundled Demo workflow.
+
+An empty 4.3 server reports `awaiting_tenant: true` only when no Demo or
+export was requested and the core schemas, metadata and web directory
+checks confirm there is no tenant. It requires listen and manage. The
+submit and esign daemons require tenant tables. After provisioning the first
+tenant rerun maintenance to verify all four daemons before accepting jobs.
+An empty installation cannot qualify for GMP use.
+
+### Site database and authentication
+
+A new 4.3.0 installation can load one trusted dbutils export in place of
+Demo. Supply the following from protected inventory, using the digest from
+the approved export record.
+
+```yaml
+lims_install_demo: false
+lims_export:
+  file: /private/exports/export-full-source.invalid.tar
+  host: source.invalid
+  database: uslims3_Lab
+  sha256: "<approved SHA-256>"
+```
+
+Use the standard newus3 schema and web root. The installer checks the
+single metadata row, SQL and autoincrement files, repair list and table
+fingerprints before provisioning. dbutils owns the import and verifies the
+data. Only import trusted exports. They contain executable SQL and private
+data. Restrict access to the staging area and archive or remove the staged
+tar and extracted import directory under the site's retention policy.
+The site path never runs Demo password initialization. Remove `lims_export`
+after success. Keep `lims_install_demo: false` for maintenance. On partial
+failure, keep access closed, inspect the metadata, schema, docroot and
+dbutils output locally and recover from a consistent snapshot. Do not
+retry the import over a partial database.
+
+The standard LIMS sign-in uses email and password. For a PAM site, set
+`lims_enable_pam: true` before first rendering the instance base, provide
+the PHP PAM extension and host PAM configuration, and verify a mapped
+account. Existing base files are preserved. Administrator SSH public keys
+are independent of LIMS accounts. Test sign-in and instance isolation with
+a disposable account, submit one representative job and verify the result
+in LIMS before granting access. Keep credentials out of command lines,
+manifests and evidence.
+
+### Offline product conversion on EL8
+
+`convert.yml` covers the dbutils check and apply portion of the existing
+[upgrade procedure](UPGRADE-AND-INSTALL-MODEL.md). Rehearse on a restored
+4.2.0 clone. Stop writers, dispatch, services and scheduled jobs as the
+target dbutils README describes. Record a tested restore point including
+SQL, checkouts, configuration and schedules. Stage the target 4.3.0 refs
+and schema prerequisites on EL8, including all instance checkouts. Use the
+actual target ref, VERSION and Qt settings. Keep SELinux in the old layout's
+mode and leave `lims_os_upgrade` false.
+
+1. Set `lims_conversion_from: "4.2.0"` and run
+   `ansible-playbook -i inventory convert.yml --limit HOST -e lims_operation=conversion-check`.
+   Inspect the numeric summary and review the detailed `php uslims_upgrade.php --check`
+   locally. Resolve open input requests using the documented dbutils options.
+   To pass reviewed decisions to all three steps, set the optional inventory
+   mapping `lims_conversion_settings`. Its only supported keys are
+   `local_cluster`, `single_tenant` (quoted `"yes"` or `"no"`) and
+   `site_admin_email`. Omitted options retain dbutils behavior.
+2. After review set `lims_restore_point` to the backup identifier and
+   `lims_conversion_approval` to the exact `inventory_hostname@site_release`.
+   Rerun with `-e lims_operation=conversion-apply`. This runs check, apply
+   and a final check under the shared installer lock. The identifier records
+   operator confirmation. Ansible cannot prove a backup is restorable.
+3. On failure keep writers stopped. Resolve the reported prerequisites or
+   restore the entire snapshot. After a clean check, restore only the previously
+   enabled jobs and services and test login and job completion. Remove the
+   approval variables. Schedule OS convergence separately.
+
+### Using signed Slurm packages during an OL10 source build
+
+For an OL10 x86_64 source install, optionally set `lims_slurm_rpms.root` to
+an absolute root-controlled staging directory and `lims_slurm_rpms.artifacts`
+to a list of RPM records using the fields below. Use a filename without
+directory components for each path. Include `slurm`, `slurm-slurmctld` and
+`slurm-slurmd` matching `slurm_ver`. Preinstall external dependencies and
+establish RPM signing trust on the guest before running the play.
+The installer verifies each digest, signature, package name, version and
+architecture before running DNF with repositories disabled. A failed
+selection stops installation. Omit the mapping to keep the existing Slurm
+source path. Qt and the application still build from source in either case.
+
+### Installing an OL10 binary server
+
+Use the same `site.yml` entry point for a new server. The installation method
+selects how files reach the guest. Both binary methods use the same guest
+tasks. The channel describes where the files originated. A nightly channel
+does not change any compatibility or integrity check.
+
+| Input | Guest contract |
+|---|---|
+| `lims_install_method` | `package` for separately staged inputs or `bundle` for the contents of a verified distribution |
+| `lims_packages_channel` | `development`, `nightly` or `release` |
+| `lims_packages_platform` | `id: ol10`, `architecture: x86_64`, plus `version`, `qt` and `qwt` matching the server profile exactly |
+| `lims_packages_root` | Absolute, immutable, root-controlled guest directory without symlinks |
+| `lims_packages_required` | Names of all guest artifacts required by the approved deployment profile |
+| `lims_packages_artifacts` | List of records with unique `name`, relative `path`, lowercase `sha256` and `kind` from the table below |
+
+Supply a complete selection for LIMS 4.3.0 and Qt 6 on OL10 x86_64 with
+Python 3.12, DNF, RPM and enabled targeted SELinux. Supply the site policy
+separately. Select self-signed TLS for offline provisioning. Online ACME
+issuance and OS-only upgrades are excluded from this path.
+
+### OL10 development repository and host-native application
+
+For the 4.3.0-dev OL10 x86_64 profile, the controller may provide exactly
+three normalized `runtime_archive` inputs named `desktop`, `analysis` and
+`hostnative`, plus one `rpm_repository` named `offline`. The latter is a
+plain tar with the RPMs at its root and repository metadata under `repodata/`.
+Keep `lims_install_demo: false` and omit tenant exports for this initial host
+installation. The normal source and Git bundle paths remain separate.
+
+The host checks every package signature before provisioning. Supply trust
+through the guest bootstrap. DNF uses only the local repository and omits weak
+dependencies. The packaged analysis module requires Open MPI. The source
+build keeps MPICH. The server checks the application libraries and PHP
+modules before service configuration. An unsigned engineering repository
+can exercise rejection and cannot complete installation. This path is
+development-only and does not perform product upgrades. The host-native
+profile uses GNOME and leaves remote login activation to site policy.
+The source installation continues to configure TigerVNC on EL10.
+
+### Producing a complete distribution
+
+The release assembler resolves each input once. Record the source commits,
+build numbers, build run IDs, versions, target and hashes in the assembly
+manifest. The following is the input contract for this installer. Availability
+of a build for another OS or architecture does not satisfy it.
+
+| Producer | Guest records and layout |
+|---|---|
+| UltraScan3 OL10 desktop and HPC builds | Two `runtime_archive` tar files named `desktop` and `analysis`. The desktop requires `bin/us` and libraries. If supplied, `bin/us3_somo` is checked and receives launchers. The analysis root contains `bin/us_mpi_analysis` and matching libraries. Both require executable x86_64 ELF programs. Normalize upstream layouts during assembly, using regular files and directories only. Record both input and resulting digests. |
+| LIMS component repositories at the stack's resolved revisions | Seven self-contained `git_bundle` records named `us3_sql`, `us3lims_dbutils`, `us3lims_gridctl`, `us3lims_common`, `us3lims_webinfo`, `us3lims_newinst` and `us3lims_dbinst`. Each includes its 40-character `commit`, the selected release branch and a tracked `VERSION`. These are scripts, schemas and templates. No guest compilation occurs. |
+| OL10 repositories and approved platform builds | `rpm` records for the complete runtime dependency set. Include Git, Python bindings, Apache, PHP-FPM and extensions including Imagick, MariaDB, MUNGE, Slurm, environment modules, MPI and math libraries, Qt and Qwt, policy tools, mail, firewall, desktop and VNC dependencies, fonts and enabled site features. |
+
+For each component, use a clean build checkout at the pinned revision and
+export a full branch with `git bundle create component.bundle refs/heads/BRANCH`.
+Check that its tip matches the manifest. A source tarball without release
+metadata cannot substitute for these inputs. Restrict distribution to
+authorized content, including any history carried by Git bundles.
+
+Resolve RPM dependencies on a clean matching base image with the same CPU
+architecture. Freeze the base image digest and the complete RPM list, including
+dependencies already installed on the builder but absent on the target.
+Package Qt and Qwt for the paths used by the shared modules
+(`/opt/qt-<qt>` and `/opt/qt-<qt>-qwt-<qwt>`). Supply a compatible MPI
+module and launcher. Verify redistribution rights before shipping.
+
+For a single offline distribution, include the installer, pinned controller
+environment, roles and collections, guest records, templates, documentation
+and verification tools. Exclude credentials, private keys, site policy and
+customer data. Verify the outer digest independently before extracting to
+the controlled staging directory. Pass the guest subset to the server play.
+Both individual and bundled inputs must be approved outside the guest.
+
+The play verifies local files under the installer lock. It disables external
+RPM repositories, verifies installed non-configuration payloads, activates
+the desktop and analysis trees and checks shared library resolution. Git
+checkouts and the dbutils instance clone use local repositories. The common
+configuration path handles site settings, databases, SELinux, services and
+backups. Component-only callers may invoke `lims_packages` directly for a
+subset, without activating or configuring a server.
+
+Use the legacy server entry point with the same selection for maintenance.
+The guest retains the pinned component identity in
+`/etc/lims-package-selection.json`. A different artifact set or implicit
+switch to source is refused. Recover a failed deployment from its recorded
+selection or restore the snapshot. Never remove the record to force an update.
+
+Qualify the exact assembled bytes on a network-isolated guest, including
+reboot, repeat installation, login and job completion. Retain assembly,
+installation and validation records separately. Promote the same bytes
+after approval. A nightly result alone cannot qualify a release.
 
 ### Server compatibility
 
@@ -91,8 +284,31 @@ controller regression suite with synthetic facts and no target, use
 - The first source build without a matching MPICH record rebuilds the library.
   Later runs check the resolved source revision, compiler, build recipe, runtime
   files and version. A change requires rebuilding dependent applications.
-- The server play still disables SELinux. Passing the compatibility check
-  does not establish an enforcing deployment or qualify a release.
+- Pre-4.3.0 layouts retain the legacy SELinux disable step. EL8 with
+  4.3.0 preserves the host mode. EL10 requires a site policy and enforces it.
+
+### Site SELinux settings for EL10
+
+Start with targeted SELinux enabled. On disabled hosts, plan a maintenance
+window for relabeling and reboot before installation. Complete product
+conversion on the old OS before changing enforcement. Supply these values
+from protected inventory or an external controller.
+
+| Variable | Value |
+| --- | --- |
+| `lims_selinux_file` | Absolute controller path to the approved plaintext CIL file |
+| `lims_selinux_module` | Module name without the extension, reserved for this site at priority 400 |
+| `lims_selinux_sha256` | Lowercase digest from the approved release record |
+| `lims_selinux_fcontexts` | List of persistent rules with `target` (absolute path expression) and `setype` |
+| `lims_selinux_relabel_paths` | List of specific paths to relabel recursively |
+| `lims_selinux_booleans` | Optional list of booleans to persist as enabled |
+
+Keep policy and site data outside this repository. Review old rules and
+booleans when changing policy. Removing an item from inventory leaves it
+in place. Restore the previous policy and rules on failure, relabel and
+rerun. After a planned reboot repeat the verify entry of `lims_selinux`
+and confirm web access, a login and a completed Slurm job. Active units
+alone do not establish application readiness.
 
 ### Required server settings
 
@@ -206,7 +422,7 @@ The run refuses, before it changes anything, on a host without `global_config.ph
 
 It needs:
 - LIMS 4.3.0 or later, as both checkouts' `VERSION` files say. SOMO builds with Qt 6 from 4.3.0 on, so the play refuses an older tree; upgrade the LIMS on Qt 5 first.
-- About 70 GB free on the filesystem that holds `/opt` (build-qt6 checks it before building Qt).
+- A Qt 6 build requires 70 GiB free on the filesystem that holds `/opt`. Repeat runs skip this check when the core library, qmake and xcb plugin are present and no rebuild is requested. An interrupted Ninja install leaves `/opt/qt-<version>.install-pending` so the next run rebuilds even if some files were installed.
 - An idle host: no Slurm jobs and no LIMS work in flight. The play refuses a busy host and stops `us3-listen` while it runs, so no job starts while `us_mpi_analysis` is replaced; it starts it again at the end. Ask the users to close UltraScan.
 - The CodeReady Builder (PowerTools) and EPEL repositories the install enabled, for gcc-toolset-13, gperf and xcb-util-cursor.
 
@@ -255,7 +471,7 @@ ansible-playbook -i inventory.yml site.yml --ask-vault-pass \
 ```
 
 The compatibility tag checks inputs only. A full run provisions the host,
-updates packages and attempts the bundled Demo import. See
+updates packages and attempts the bundled Demo import by default. See
 [the Demo package issue](https://github.com/ehb54/ultrascan-tickets/issues/1468)
 before attempting a 4.3.0 installation.
 
@@ -325,3 +541,12 @@ A lost controller can still leave staging files behind.
 ## Related Projects
 
 [Ultrascan3](https://github.com/ehb54/ultrascan3)
+
+### MariaDB TLS inputs
+
+Set `lims_database_tls_dir` to an absolute directory on the controller
+containing the matching `server-cert.pem`, `server-key.pem` and
+`ca-cert.pem`. Keep the private key outside the checkout and distribution.
+This selection is independent of the web server's `self_signed` option.
+Omitting the directory preserves the legacy role file lookup, including
+the `NO_LIMS` suffix.

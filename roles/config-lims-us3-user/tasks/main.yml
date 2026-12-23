@@ -12,7 +12,9 @@
       - httpd
       - php
     update_cache: true
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install dependencies Debian
   ansible.builtin.apt:
@@ -35,6 +37,33 @@
     group: us3
     shell: /bin/bash
     state: present
+
+# Local clusters can have no SSH material. Only prepare a directory if
+# the supplied site policy includes it in the final label verification.
+- name: Prepare the service account SSH directory required by site policy
+  vars:
+    lims_us3_ssh_dir: "{{ user_home }}/us3/.ssh"
+  when: lims_us3_ssh_dir in (lims_selinux_relabel_paths | default([]))
+  become: true
+  become_user: us3
+  block:
+    - name: Inspect the existing service account SSH directory
+      ansible.builtin.stat:
+        path: "{{ lims_us3_ssh_dir }}"
+        follow: false
+      register: lims_us3_ssh
+
+    - name: Require a real directory for service account SSH files
+      ansible.builtin.assert:
+        that: not lims_us3_ssh.stat.exists or lims_us3_ssh.stat.isdir | default(false)
+        quiet: true
+
+    - name: Create an empty private SSH directory when absent
+      ansible.builtin.file:
+        path: "{{ lims_us3_ssh_dir }}"
+        state: directory
+        mode: "0700"
+      when: not lims_us3_ssh.stat.exists
 
 - name: Default the SQL ref to the site release
   ansible.builtin.set_fact:
@@ -147,7 +176,7 @@
       org_domain: "{{ org_domain }}"
       admin_email: "{{ gridctl_admin_email }}"
   when: not listen_config_existed_already.stat.exists
-  notify: restart us3-listen
+  # start-lims-services checks the config timestamp after installing the unit.
 
 - name: Set us3 ownership of us3/lims/bin
   ansible.builtin.file:

@@ -1,5 +1,6 @@
 ---
 - name: Install apache
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name:
       - httpd
@@ -55,7 +56,9 @@
   ansible.builtin.dnf:
     name: python3-cryptography
     state: present
-  when: self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
 
 - name: Generate the self-signed private key
   community.crypto.openssl_privatekey:

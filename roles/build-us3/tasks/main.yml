@@ -126,17 +126,8 @@
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
-- name: Create us-gui modulefiles directory
-  ansible.builtin.file:
-    path: /etc/modulefiles/ultrascan/
-    mode: "0755"
-    state: directory
-
-- name: Copy over template files for ultrascan/gui modulefiles
-  ansible.builtin.template:
-    src: gui.j2
-    dest: /etc/modulefiles/ultrascan/gui
-    mode: "0644"
+- name: Install the runtime module
+  ansible.builtin.import_tasks: runtime.yml
 
 - name: Copy over template files for ultrascan/gui-build modulefiles for Debian
   ansible.builtin.template:
@@ -515,20 +506,6 @@
     src: "/opt/ultrascan3/us_somo/somo/doc"
     dest: "/opt/ultrascan3/somo/doc"
     state: link
-
-- name: Copy zz-us3.sh to /etc/profile.d
-  ansible.builtin.copy:
-    src: zz-us3.sh
-    dest: /etc/profile.d/zz-us3.sh
-    owner: root
-    group: root
-    mode: "0644"
-
-# replaced by zz-us3.sh, which runs after Lmod default-module scripts (ultrascan-tickets#1199)
-- name: Remove the old /etc/profile.d/us3.sh
-  ansible.builtin.file:
-    path: /etc/profile.d/us3.sh
-    state: absent
 
 - name: Check if rasmol already installed, using /opt/ultrascan3/bin/rasmol
   ansible.builtin.stat:

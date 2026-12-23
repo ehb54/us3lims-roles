@@ -1,0 +1,41 @@
+---
+# Keep dbutils' own cron, job, session and input checks active.
+- name: Run the requested dbutils conversion step
+  ansible.builtin.command:
+    chdir: "{{ user_home }}/us3/lims/database/utils"
+    argv: >-
+      {{ ['php', 'uslims_upgrade.php', '--apply' if lims_conversion_step == 'apply' else '--check',
+          '--www', www_base | default('/srv/www/htdocs')]
+         + (['--default-local-cluster', settings.local_cluster] if settings.local_cluster is defined else [])
+         + (['--single-tenant', settings.single_tenant] if settings.single_tenant is defined else [])
+         + (['--site-admin-email', settings.site_admin_email] if settings.site_admin_email is defined else []) }}
+  vars:
+    settings: "{{ lims_conversion_settings | default({}) }}"
+  register: lims_maintenance_conversion
+  changed_when: lims_conversion_step == 'apply' and lims_maintenance_conversion.stdout is search('changes=0*[1-9]')
+  failed_when: false
+  no_log: true
+
+- name: Retain only numeric status from the conversion output
+  ansible.builtin.set_fact:
+    lims_maintenance_summary: >-
+      {{ lims_maintenance_conversion.stdout_lines | default([])
+         | select('match', '^SUMMARY failures=[0-9]+ pending=[0-9]+ input=[0-9]+ changes=[0-9]+ instance_failures=[0-9]+$') | list }}
+
+- name: Report the staged release and outstanding work
+  ansible.builtin.debug:
+    msg:
+      release: "{{ site_release_version }}"
+      instances_found: "{{ release_gate_instances.files | length }}"
+      operation: "{{ lims_conversion_step }}"
+      result: "{{ lims_maintenance_summary }}"
+
+- name: Stop on missing results, busy hosts, open inputs, failures or incomplete verification
+  ansible.builtin.assert:
+    that:
+      - lims_maintenance_conversion.rc | default(-1) == 0
+      - lims_maintenance_summary | length == 1
+      - lims_maintenance_summary[0] is match('^SUMMARY failures=0 pending=[0-9]+ input=0 changes=[0-9]+ instance_failures=0$')
+      - lims_conversion_step != 'verify' or ' pending=0 ' in lims_maintenance_summary[0]
+    quiet: true
+    fail_msg: Keep the host offline. Inspect dbutils --check locally, resolve open items or restore the verified snapshot before retrying.

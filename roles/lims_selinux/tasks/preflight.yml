@@ -1,0 +1,54 @@
+---
+- name: Require enabled SELinux and a pinned site policy
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.get('selinux', {}).get('status') == 'enabled'
+      - ansible_facts.selinux.type == 'targeted'
+      - lims_selinux_file | default('') is match('^/.+[.]cil$')
+      - lims_selinux_module | default('') is match('^[a-zA-Z][a-zA-Z0-9_]*$')
+      - lims_selinux_sha256 | default('') is match('^[0-9a-f]{64}$')
+      - lims_selinux_fcontexts | default([]) | type_debug == 'list'
+      - lims_selinux_fcontexts | default([]) | length > 0
+      - lims_selinux_booleans | default([]) | type_debug == 'list'
+      - lims_selinux_relabel_paths | default([]) | type_debug == 'list'
+      - lims_selinux_relabel_paths | default([]) | length > 0
+    fail_msg: EL10 requires enabled targeted SELinux, a pinned CIL module and site file contexts. Relabel and reboot disabled hosts first.
+    quiet: true
+
+- name: Validate site label rules
+  ansible.builtin.assert:
+    that:
+      - item.target is match('^/.+')
+      - item.setype is match('^[a-zA-Z0-9_]+_t$')
+    quiet: true
+  loop: "{{ lims_selinux_fcontexts }}"
+  no_log: true
+
+- name: Limit relabeling to named site paths
+  ansible.builtin.assert:
+    that:
+      - "'.' not in item.split('/')"
+      - item is match('^/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_.-]+)+$')
+      - "'..' not in item.split('/')"
+    quiet: true
+  loop: "{{ lims_selinux_relabel_paths }}"
+  no_log: true
+
+- name: Inspect the controller policy before changing the server
+  ansible.builtin.stat:
+    path: "{{ lims_selinux_file }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  register: lims_selinux_source
+  no_log: true
+
+- name: Check the approved policy digest
+  ansible.builtin.assert:
+    that:
+      - lims_selinux_source.stat.isreg | default(false)
+      - lims_selinux_source.stat.checksum | default('') == lims_selinux_sha256
+    fail_msg: The supplied SELinux module is missing or differs from its approved digest.
+    quiet: true

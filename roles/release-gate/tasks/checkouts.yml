@@ -32,7 +32,7 @@
   ansible.builtin.find:
     paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
     patterns: "uslims3_*"
-    excludes: "uslims3_newlims"
+    excludes: [uslims3_newlims, uslims3_data]
     file_type: directory
   register: release_gate_instances
   when: site_release is defined and not NO_LIMS | default(false) | bool

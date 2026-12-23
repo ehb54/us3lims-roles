@@ -1,0 +1,29 @@
+---
+- name: Create us-gui modulefiles directory
+  ansible.builtin.file:
+    path: /etc/modulefiles/ultrascan/
+    mode: "0755"
+    state: directory
+
+- name: Copy over template files for ultrascan/gui modulefiles
+  ansible.builtin.template:
+    src: gui.j2
+    dest: /etc/modulefiles/ultrascan/gui
+    mode: "0644"
+
+# The nightly bundles OpenSSL. Its desktop launcher sets the library
+# path for that process only. Loading it globally breaks system PHP.
+- name: Copy zz-us3.sh to /etc/profile.d
+  when: not lims_hostnative | default(false) | bool
+  ansible.builtin.copy:
+    src: zz-us3.sh
+    dest: /etc/profile.d/zz-us3.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+# replaced by zz-us3.sh, which runs after Lmod default-module scripts (ultrascan-tickets#1199)
+- name: Remove the old /etc/profile.d/us3.sh
+  ansible.builtin.file:
+    path: /etc/profile.d/us3.sh
+    state: absent

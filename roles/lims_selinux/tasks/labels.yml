@@ -1,0 +1,8 @@
+---
+- name: Apply persistent contexts to existing site trees
+  ansible.builtin.command:
+    argv: [restorecon, -i, -R, -v, "{{ item }}"]
+  loop: "{{ lims_selinux_relabel_paths | unique }}"
+  register: lims_selinux_labels
+  changed_when: lims_selinux_labels.stdout | length > 0
+  no_log: true

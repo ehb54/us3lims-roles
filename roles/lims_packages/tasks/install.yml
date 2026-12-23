@@ -1,0 +1,67 @@
+---
+- name: Install the OL10 server and desktop from the verified local repository
+  ansible.builtin.script:
+    cmd: >-
+      offline.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }}
+      acl glibc-langpack-en xz git rsync tar
+      gzip openssl python3-PyMySQL python3-cryptography policycoreutils-python-utils chrony
+      firewalld openssh-clients openssh-server cronie sudo postfix
+      cyrus-sasl-plain mariadb-server mariadb mariadb-pam httpd mod_ssl
+      php php-fpm php-cli php-json php-mysqlnd php-mbstring php-process php-xml
+      php-gd ImageMagick ImageMagick-perl GraphicsMagick GraphicsMagick-perl liberation-sans-fonts
+      sssd sssd-proxy munge openmpi php-sodium authselect
+      libpwquality realmd adcli oddjob oddjob-mkhomedir samba-common-tools
+      krb5-workstation gdm gnome-shell gnome-session gnome-remote-desktop ptyxis
+      nautilus dconf libXcursor libXinerama libxkbcommon-x11 xcb-util-cursor
+      xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm mesa-libGL mesa-libEGL
+      libglvnd-opengl python3-pip curl iproute python3-pyatspi nodejs-npm
+      xprop xmodmap papers nodejs xdg-utils wmctrl
+      poppler-utils tesseract alsa-lib atk at-spi2-atk at-spi2-core
+      cairo cups-libs dbus-glib fontconfig freetype glib2
+      gtk3 libX11 libXcomposite libXdamage libXext libXfixes
+      libXi libXrandr libXrender libXScrnSaver libXt libXtst
+      libdrm libxcb libxkbcommon mesa-libgbm nspr nss
+      nss-tools pango php-pecl-imagick php-pecl-pam slurm slurm-slurmd
+      slurm-slurmctld slurm-slurmdbd xwininfo
+    executable: /usr/bin/python3.12
+  register: lims_packages_offline
+  changed_when: lims_packages_offline.stdout | trim == 'installed'
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm_repository') }}"
+
+- name: Install the complete local RPM transaction with repositories disabled
+  ansible.builtin.dnf:
+    name: "{{ lims_packages_headers.results | map(attribute='cmd') | map('last') | list }}"
+    disablerepo: '*'
+    # The Slurm role excludes slurm* from routine system updates. Permit
+    # explicit local releases without changing that persistent policy.
+    disable_excludes: "{{ 'main' if 'slurm' in lims_packages_artifacts | map(attribute='name') else omit }}"
+    install_weak_deps: false
+    disable_gpg_check: false
+    state: present
+  when: lims_packages_headers.results | length > 0
+
+- name: Verify the installed RPM payload for each selected version
+  ansible.builtin.command:
+    argv: [rpm, --verify, --noscripts, --noconfig, "{{ item.stdout }}"]
+  changed_when: false
+  loop: "{{ lims_packages_headers.results }}"
+  loop_control:
+    label: "{{ item.stdout }}"
+
+- name: Install and verify immutable runtime trees
+  ansible.builtin.script:
+    cmd: "runtime.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} {{ item.name | quote }}"
+    executable: /usr/bin/python3.12
+  register: lims_packages_runtime
+  changed_when: lims_packages_runtime.stdout | trim == 'installed'
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') }}"
+
+- name: Prepare the release repositories without network access
+  ansible.builtin.script:
+    cmd: >-
+      component.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }} {{ item.name | quote }}
+      {{ site_release | quote }} {{ item.commit }} {{ site_release_version | quote }}
+    executable: /usr/bin/python3.12
+  loop: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle') }}"
+  register: lims_packages_repository
+  changed_when: lims_packages_repository.stdout | trim == 'installed'

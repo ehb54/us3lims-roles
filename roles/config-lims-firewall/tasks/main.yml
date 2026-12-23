@@ -1,5 +1,6 @@
 ---
 - name: Install dependencies
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name:
       - firewalld

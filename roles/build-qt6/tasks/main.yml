@@ -1,55 +1,41 @@
 ---
-
-- name: Check free space on the filesystem that backs a path
-  vars:
-    df_mount: "/opt"     # path to check
-    df_min_gb: 70        # minimum required free space in GB
-  block:
-    - name: Get free bytes for filesystem containing {{ df_mount }}
-      ansible.builtin.command: df -B1 --output=avail,target "{{ df_mount }}"
-      register: df_out
-      changed_when: false
-
-    # Pick the data line (skip header); be tolerant if output formatting varies
-    - name: Extract the numeric 'avail' field (bytes)
-      ansible.builtin.set_fact:
-        df_line: "{{ (df_out.stdout_lines | select('match', '^[0-9]') | list | first) | default('') }}"
-
-    - name: Fail clearly if parsing df output failed
-      ansible.builtin.fail:
-        msg: >-
-          Could not parse 'df' output for {{ df_mount }}. Output was:
-          {{ df_out.stdout_lines | to_nice_json }}
-      when: df_line == ''
-
-    - name: Save free bytes and GB (typed)
-      ansible.builtin.set_fact:
-        df_free_bytes: "{{ df_line.split()[0] | int }}"
-        df_free_gb: "{{ (df_line.split()[0] | int) // 1073741824 }}"
-
-    - name: Fail if not enough free space (unless override_df_limit=true)
-      ansible.builtin.fail:
-        msg: >-
-          Not enough free space on filesystem containing {{ df_mount }}.
-          Required: {{ df_min_gb }} GB; Available: {{ df_free_gb | int }} GB.
-          To bypass this check, run with: -e override_df_limit=true
-      when:
-        - not (override_df_limit | default(false) | bool)
-        - (df_free_gb | int) < (df_min_gb | int)
-
-    - name: Report free space (informational)
-      ansible.builtin.debug:
-        msg: "Free space on {{ df_mount }}: {{ df_free_gb }} GB (min {{ df_min_gb }} GB)"
-      when: (df_free_gb | int) >= (df_min_gb | int)
-
-- name: Check for the installed Qt 6 core library
+- name: Check the Qt 6 library and tools needed by the desktop and Qwt
   ansible.builtin.stat:
-    path: /opt/qt-{{ qt_version }}/lib/libQt6Core.so
-  register: qt_installed_details
+    path: "/opt/qt-{{ qt_version }}/{{ item }}"
+    follow: true
+    get_checksum: false
+  loop:
+    - lib/libQt6Core.so
+    - bin/qmake
+    - plugins/platforms/libqxcb.so
+  register: qt6_files
+
+- name: Detect a previous interrupted Qt installation
+  ansible.builtin.stat:
+    path: "/opt/qt-{{ qt_version }}.install-pending"
+  register: qt6_pending
 
 - name: Install, configure and compile qt
-  when: not qt_installed_details.stat.exists or qt_force_rebuild is defined
+  when: >-
+    qt_force_rebuild is defined or qt6_pending.stat.exists or
+    not (qt6_files.results | map(attribute='stat.isreg', default=false) | list is all)
   block:
+    - name: Measure available build space on /opt
+      ansible.builtin.command: df -B1 --output=avail /opt
+      register: qt6_space
+      changed_when: false
+      check_mode: false
+
+    - name: Require 70 GiB for a Qt source build
+      ansible.builtin.assert:
+        that:
+          - qt6_space.stdout_lines | last | trim is match('^[0-9]+$')
+          - override_df_limit | default(false) | bool or (qt6_space.stdout_lines | last | int) >= 70 * 1024 ** 3
+        fail_msg: >-
+          A Qt 6 build requires 70 GiB free on /opt. Available bytes
+          {{ qt6_space.stdout_lines | last | trim }}. Review capacity before setting override_df_limit=true.
+        quiet: true
+
     - name: Check for the Qt source archive
       ansible.builtin.stat:
         path: /opt/qt-everywhere-src-{{ qt_version }}.tar.xz
@@ -241,12 +227,24 @@
         cmd: umask 022 && {{ qt_gcc_enable }}gcc -v 2> build.gccversion && ninja -C build -j {{ cores_for_parallel_compile }}
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
+    # Ninja can leave a usable-looking prefix after an interrupted copy.
+    - name: Mark the Qt installation incomplete until Ninja succeeds
+      ansible.builtin.file:
+        path: "/opt/qt-{{ qt_version }}.install-pending"
+        state: touch
+        mode: "0600"
+
     - name: Install Qt with the selected GCC toolchain
       changed_when: true
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}
         cmd: umask 022 && {{ qt_gcc_enable }}ninja -C build install
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+
+    - name: Clear the completed Qt installation marker
+      ansible.builtin.file:
+        path: "/opt/qt-{{ qt_version }}.install-pending"
+        state: absent
 
     - name: Identify the libpq loaded by the Qt PostgreSQL driver
       ansible.builtin.shell:

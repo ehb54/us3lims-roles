@@ -9,14 +9,12 @@
     state: directory
     mode: "0755"
 
-- name: Install ultrascan & us_somo desktop icons
+- name: Install available UltraScan desktop icons
   ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: /etc/skel/.local/share/applications/{{ item }}
     mode: "0755"
-  with_items:
-    - ultrascan.desktop
-    - us_somo.desktop
+  loop: "{{ ['ultrascan.desktop', 'us_somo.desktop'] if lims_desktop_has_somo | default(true) else ['ultrascan.desktop'] }}"
 
 - name: Install icons for commericial
   ansible.builtin.template:
