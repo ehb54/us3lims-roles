@@ -69,6 +69,12 @@
   community.crypto.openssl_csr:
     path: "{{ ssl_self_csr_path }}"
     privatekey_path: "{{ ssl_self_key_path }}"
+    common_name: "{{ server_name }}"
+    subject_alt_name:
+      - "DNS:{{ server_name }}"
+    use_common_name_for_san: false
+    extended_key_usage:
+      - serverAuth
   when: self_signed == 'yes'
 
 - name: Generate self signed ssl
@@ -77,6 +83,7 @@
     path: "{{ ssl_self_cert_path }}"
     privatekey_path: "{{ ssl_self_key_path }}"
     csr_path: "{{ ssl_self_csr_path }}"
+  notify: restart apache
   when: self_signed == 'yes'
 
 - name: Configure base apache2 config from template
