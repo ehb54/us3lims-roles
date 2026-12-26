@@ -1,0 +1,14 @@
+---
+# IANA time zone, such as America/Denver. Empty leaves the server's time zone alone.
+install_chrony_time_zone: ""
+
+# NTP servers to use instead of the distribution's. Empty leaves chrony.conf alone.
+install_chrony_ntp_servers: []
+
+# With NTP servers set: step the clock when it is off by more than this many seconds,
+# in the first install_chrony_step_limit updates (-1: at any time).
+install_chrony_step_threshold: 1.0
+install_chrony_step_limit: 3
+
+# With NTP servers set: step now and wait up to this many seconds for synchronization. 0 does not wait.
+install_chrony_sync_wait_seconds: 0

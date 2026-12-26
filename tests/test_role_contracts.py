@@ -735,6 +735,33 @@ class RoleContracts(unittest.TestCase):
                     "that": "((" + ") and (".join(task["when"]) + ")) == expected"}}],
                     {"ansible_facts": facts, "lims_repo_epel_key_fingerprint": fingerprint, "expected": runs})
 
+    def test_chrony_settings_change_nothing_until_chosen(self):
+        role = "roles/install-chrony/"
+        defaults = load(role + "defaults/main.yml")
+        tasks = {t["name"]: t for t in load(role + "tasks/main.yml")}
+        names = ("Set the time zone", "Use only the chosen NTP servers", "Synchronize with the chosen NTP servers")
+        chosen = {"install_chrony_time_zone": "Europe/Berlin", "install_chrony_ntp_servers": ["a.test", "b.test"],
+                  "install_chrony_sync_wait_seconds": 60}
+        for settings, expected in [({}, False), (chosen, True)]:
+            for name in names:
+                when = tasks[name]["when"]
+                when = when if isinstance(when, list) else [when]
+                check_tasks([{"ansible.builtin.assert": {
+                    "that": "((" + ") and (".join(when) + ")) == expected"}}],
+                    {**defaults, **settings, "expected": expected})
+        # flush_handlers ignores "when", so it may not sit in the file every caller runs.
+        self.assertNotIn("ansible.builtin.meta", json.dumps(load(role + "tasks/main.yml")))
+        template = str(ROOT / role / "templates/chrony.conf.j2")
+        wait = load(role + "tasks/synchronize.yml")[-1]["ansible.builtin.command"]["argv"][2]
+        for limit, seconds, count in [(3, 60, 12), (-1, 2, 1)]:
+            check_tasks([{"ansible.builtin.assert": {"that": [
+                "lines | select('match', '(server|pool|sourcedir) ') | list == "
+                "['server a.test iburst', 'server b.test iburst']",
+                "'makestep 1.0 " + str(limit) + "' in lines", "(count | int) == " + str(count)]}}],
+                {**defaults, **chosen, "install_chrony_step_limit": limit,
+                 "install_chrony_sync_wait_seconds": seconds, "count": wait,
+                 "lines": "{{ lookup('ansible.builtin.template', '" + template + "').splitlines() }}"})
+
 
 if __name__ == "__main__":
     unittest.main()

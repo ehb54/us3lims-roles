@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+{% for server in install_chrony_ntp_servers %}
+server {{ server }} iburst
+{% endfor %}
+
+makestep {{ install_chrony_step_threshold }} {{ install_chrony_step_limit }}
+rtcsync
+driftfile /var/lib/chrony/drift
+ntsdumpdir /var/lib/chrony

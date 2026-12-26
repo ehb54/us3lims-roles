@@ -1,0 +1,16 @@
+---
+- name: Restart chronyd
+  ansible.builtin.service:
+    name: chronyd
+    state: restarted
+
+- name: Inspect cron service after time zone change
+  ansible.builtin.service_facts:
+  listen: Restart cron after time zone change
+
+- name: Restart crond when it is installed
+  ansible.builtin.service:
+    name: crond
+    state: restarted
+  when: "'crond.service' in ansible_facts.services"
+  listen: Restart cron after time zone change
