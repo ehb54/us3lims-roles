@@ -762,6 +762,18 @@ class RoleContracts(unittest.TestCase):
                  "install_chrony_sync_wait_seconds": seconds, "count": wait,
                  "lines": "{{ lookup('ansible.builtin.template', '" + template + "').splitlines() }}"})
 
+    def test_authentication_message_defaults(self):
+        role = "roles/config-authentication-messages/"
+        defaults = load(role + "defaults/main.yml")
+        files = sorted(p.name for p in (ROOT / role / "files").iterdir())
+        self.assertEqual(sorted(defaults["authentication_messages_files"]), files)
+        self.assertEqual(defaults["authentication_messages_directory"], "/etc/polkit-1/localauthority/50-local.d")
+        package = load(role + "tasks/main.yml")[0]
+        for major, expected in [("8", False), ("10", True)]:
+            check_tasks([{"ansible.builtin.assert": {
+                "that": "((" + ") and (".join(package["when"]) + ")) == expected"}}],
+                {"ansible_facts": {"os_family": "RedHat", "distribution_major_version": major}, "expected": expected})
+
 
 if __name__ == "__main__":
     unittest.main()

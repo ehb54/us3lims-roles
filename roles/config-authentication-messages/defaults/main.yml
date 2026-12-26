@@ -1,0 +1,8 @@
+---
+# Files from this role's files folder to install, and where polkit reads them.
+authentication_messages_files:
+  - 50-wifiscans.pkla
+  - 51-sys-repos.pkla
+  - 52-color-device.pkla
+  - 53-pc_sc_daemon.pkla
+authentication_messages_directory: /etc/polkit-1/localauthority/50-local.d
