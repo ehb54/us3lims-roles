@@ -97,7 +97,8 @@ class RoleContracts(unittest.TestCase):
                                     install_commercial=bool(settings), qt_version="6.12.0", qwt_version="6.3.0"))
 
     def test_database_tls_selection(self):
-        tasks = load("roles/config-lims-database/tasks/main.yml")
+        main = load("roles/config-lims-database/tasks/main.yml")
+        tasks = load("roles/config-lims-database/tasks/engine.yml")
         tls = next(t for t in tasks if t["name"] == "Install the selected TLS material")
         self.assertTrue(tls["no_log"])
         self.assertFalse(tls["diff"])
@@ -105,9 +106,34 @@ class RoleContracts(unittest.TestCase):
         defaults = dict.fromkeys(["us3_db_pass", "gbl_db_pass", "root_db_pass", "us3php_db_pass", "admins_db_pass"], "fixture")
         for settings, expected in [({}, "server-key.pem"), ({"NO_LIMS": True}, "server-key.pem-2024"),
                                    ({"NO_LIMS": True, "lims_database_tls_dir": "/test"}, "/test/server-key.pem")]:
-            result = check_tasks([tasks[0], probe], {**defaults, **settings})
+            result = check_tasks([main[0], tasks[0], probe], {**defaults, **settings})
             self.assertIn('"' + expected + '"', result)
-        check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
+        for required in (main[0], tasks[0]):
+            check_tasks([required], dict(defaults, lims_database_tls_dir="relative"), expected=2)
+
+    def test_database_engine_defaults_keep_the_production_server_unchanged(self):
+        defaults = load("roles/config-lims-database/defaults/main.yml")
+        self.assertEqual(defaults["lims_database_bind_address"], "0.0.0.0")
+        self.assertIs(defaults["lims_database_tls_install"], True)
+        self.assertIs(defaults["lims_database_restart_on_change"], False)
+        self.assertNotIn("lims_db_charset_standard", defaults)
+
+    def test_database_engine_restarts_only_when_allowed_and_changed(self):
+        tasks = load("roles/config-lims-database/tasks/engine.yml")
+        restart = next(t for t in tasks if t.get("ansible.builtin.systemd_service", {}).get("state") == "restarted")
+        names = ["mariadb_limits", "mariadb_tls", "mariadb_my_cnf", "mariadb_settings_legacy", "mariadb_settings",
+                 "charset_standard_cnf", "charset_standard_removed", "mariadb_started"]
+        cases = [(name, True, name != "mariadb_started") for name in names]
+        cases += [(None, True, False), ("mariadb_settings", False, False)]
+        checks, results = [], []
+        for changed, allowed, expected in cases:
+            values = {name: {"changed": name == changed} for name in names}
+            values.update(lims_database_restart_on_change=allowed)
+            fact = "restarted_{}".format(len(results))
+            checks.append({"ansible.builtin.set_fact": {fact: True}, "when": restart["when"], "vars": values})
+            results.append("({} is defined) == {}".format(fact, expected))
+        checks.append({"ansible.builtin.assert": {"that": results}})
+        check_tasks(checks, {})
 
     def test_el10_database_uses_one_thread_per_connection(self):
         tasks = load("roles/config-lims-database/tasks/mariadb-server-settings.yml")
@@ -532,10 +558,11 @@ class RoleContracts(unittest.TestCase):
             })
 
     def test_database_provisioning_is_reachable(self):
-        # Molecule starts at provision.yml. Follow the actual server imports up
+        # Molecule starts at administrator.yml and provision.yml. Follow the actual server imports up
         # to that boundary so a disconnected but individually green role fails.
         server = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]
         database = load("roles/config-lims-database/tasks/main.yml")
+        engine = load("roles/config-lims-database/tasks/engine.yml")
 
         def import_position(tasks, action, target):
             matches = [i for i, task in enumerate(tasks) if task.get(action) == target]
@@ -545,8 +572,10 @@ class RoleContracts(unittest.TestCase):
 
         import_position(server, "ansible.builtin.import_role", {"name": "config-lims-database"})
         provision = import_position(database, "ansible.builtin.import_tasks", "provision.yml")
-        start = next(i for i, t in enumerate(database) if "ansible.builtin.systemd_service" in t)
-        self.assertLess(start, provision)
+        self.assertLess(import_position(database, "ansible.builtin.import_tasks", "engine.yml"), provision)
+        administrator = import_position(engine, "ansible.builtin.import_tasks", "administrator.yml")
+        start = next(i for i, t in enumerate(engine) if "ansible.builtin.systemd_service" in t)
+        self.assertLess(start, administrator)
 
     def test_preflight_decisions(self):
         block = load("install-lims-server-playbook.yml")[0]["tasks"][1]["block"]

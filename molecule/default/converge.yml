@@ -40,6 +40,11 @@
         name: lims_maintenance
         tasks_from: recover.yml
 
+    - name: Secure the database administrator
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: administrator.yml
+
     - name: Provision accounts, schemas and grants
       ansible.builtin.include_role:
         name: config-lims-database
