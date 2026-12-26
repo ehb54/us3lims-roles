@@ -1,0 +1,11 @@
+---
+- name: Import the EPEL signing key before installing the release RPM
+  ansible.builtin.rpm_key:
+    key: https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}
+    fingerprint: "{{ lims_repo_epel_key_fingerprint | default(omit, true) }}"
+    state: present
+
+- name: Install the EPEL release RPM
+  ansible.builtin.dnf:
+    name: https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ ansible_facts['distribution_major_version'] }}.noarch.rpm
+    state: present

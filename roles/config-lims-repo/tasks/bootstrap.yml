@@ -48,19 +48,10 @@
          ansible_facts['distribution_major_version'] | int >= 10 }}
 
 - name: Install Fedora EPEL on supported distributions
+  ansible.builtin.import_tasks: epel.yml
   when:
     - ansible_facts['distribution'] in ['RedHat', 'Rocky', 'AlmaLinux', 'OracleLinux']
     - not lims_oracle_epel
-  block:
-    - name: Import the EPEL signing key before installing the release RPM
-      ansible.builtin.rpm_key:
-        key: https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}
-        state: present
-
-    - name: Install the EPEL release RPM
-      ansible.builtin.dnf:
-        name: https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ ansible_facts['distribution_major_version'] }}.noarch.rpm
-        state: present
 
 - name: Install the Oracle EPEL mirror
   ansible.builtin.dnf:

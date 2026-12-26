@@ -715,6 +715,26 @@ class RoleContracts(unittest.TestCase):
                 {"lims_service_priority_live": {"stdout": actual}, "lims_service_priority_nice": 10,
                  "expected": restart})
 
+    def test_epel_key_fingerprint_reaches_both_entry_points(self):
+        role = "roles/config-lims-repo/"
+        self.assertEqual(load(role + "defaults/main.yml"), {"lims_repo_epel_key_fingerprint": ""})
+        key = load(role + "tasks/epel.yml")[0]["ansible.builtin.rpm_key"]
+        self.assertEqual(key["fingerprint"], "{{ lims_repo_epel_key_fingerprint | default(omit, true) }}")
+        bootstrap = load(role + "tasks/bootstrap.yml")
+        self.assertEqual(sum(t.get("ansible.builtin.import_tasks") == "epel.yml" for t in bootstrap), 1)
+        # geerlingguy.repo-epel imports the key unchecked, so exactly one of the two may run.
+        unchecked, checked = load(role + "tasks/main.yml")[-2:]
+        self.assertEqual(unchecked["ansible.builtin.include_role"]["name"], "geerlingguy.repo-epel")
+        self.assertEqual(checked["ansible.builtin.include_tasks"], "epel.yml")
+        for system, major, fingerprint, expected in [
+                ("RedHat", "8", "", [True, False]), ("RedHat", "8", "AB12", [False, True]),
+                ("OracleLinux", "10", "", [False, False]), ("OracleLinux", "10", "AB12", [False, False])]:
+            facts = {"distribution": system, "distribution_major_version": major}
+            for task, runs in zip((unchecked, checked), expected):
+                check_tasks([{"ansible.builtin.assert": {
+                    "that": "((" + ") and (".join(task["when"]) + ")) == expected"}}],
+                    {"ansible_facts": facts, "lims_repo_epel_key_fingerprint": fingerprint, "expected": runs})
+
 
 if __name__ == "__main__":
     unittest.main()
