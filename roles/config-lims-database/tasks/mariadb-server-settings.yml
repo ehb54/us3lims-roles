@@ -166,6 +166,9 @@
 - name: Keep Gary's settings as one marked block right after [mysqld]
   ansible.builtin.blockinfile:
     path: /etc/my.cnf.d/mariadb-server.cnf
+    ## EL10 gives each connection its own thread. With OpenSSL 3, pool-of-threads drops TLS
+    ## connections after another client exits without closing TLS.
+    ##
     ## Later runs find the block by its marker, so don't change the marker. The block must not
     ## start with "# Gary's settings", or the task above could match it and remove it every run.
     marker: "# {mark} ANSIBLE MANAGED BLOCK: Gary's settings (config-lims-database)"
@@ -207,6 +210,6 @@
       innodb_buffer_pool_size = {{ innodb_buffer_pool_size }}
       innodb_log_file_size    = 1G
       innodb_flush_method     = O_DIRECT
-      thread-handling         = pool-of-threads
+      thread-handling         = {{ 'one-thread-per-connection' if ansible_facts.distribution_major_version | int >= 10 else 'pool-of-threads' }}
       query_cache_size        = 512M
       query_cache_limit       = 384K

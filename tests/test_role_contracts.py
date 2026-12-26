@@ -109,6 +109,16 @@ class RoleContracts(unittest.TestCase):
             self.assertIn('"' + expected + '"', result)
         check_tasks([tasks[0]], dict(defaults, lims_database_tls_dir="relative"), expected=2)
 
+    def test_el10_database_uses_one_thread_per_connection(self):
+        tasks = load("roles/config-lims-database/tasks/mariadb-server-settings.yml")
+        block = tasks[1]["ansible.builtin.blockinfile"]["block"]
+        check = {"vars": {"settings": block}, "ansible.builtin.assert": {"that": [
+            "settings.splitlines() | select('match', '^thread-handling') | list"
+            " == ['thread-handling         = ' ~ expected]"]}}
+        for major, expected in (("8", "pool-of-threads"), ("10", "one-thread-per-connection")):
+            check_tasks([check], {"ansible_facts": {"distribution_major_version": major},
+                                  "innodb_buffer_pool_size": "1G", "expected": expected})
+
     def test_smoke_jobs_fit_the_slurm_node(self):
         templates = ROOT / "roles/build-us-mpi/templates"
         tasks = []
