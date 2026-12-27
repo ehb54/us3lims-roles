@@ -341,7 +341,31 @@ class RoleContracts(unittest.TestCase):
         guard = {"ansible.builtin.assert": {"that": ["(" + task["changed_when"] + ") == needs_restart"]}}
         for changes in [{}, dict(issock=False), dict(mode="0600"), dict(pw_name="root"), dict(gr_name="root"), dict(exists=False)]:
             stat = changes if "exists" in changes else {**healthy, **changes}
-            check_tasks([guard], dict(lims_php_socket=dict(stat=stat), needs_restart=bool(changes)))
+            check_tasks([guard], dict(lims_php_socket=dict(stat=stat), lims_php_pool_user="us3", needs_restart=bool(changes)))
+
+    def test_php_pool_account_and_pinned_imagick(self):
+        defaults = load("roles/config-lims-php/defaults/main.yml")
+        self.assertEqual(defaults, {
+            "lims_php_imagick_version": "3.8.1", "lims_php_imagick_sha256": "", "lims_php_extra_packages": [],
+            "lims_php_pool_user": "us3", "lims_php_pool_error_log": "/var/log/php-fpm/www-error.log"})
+        tasks = {t["name"]: t for t in load("roles/config-lims-php/tasks/main.yml")}
+        packaged = ROOT / "roles/config-lims-php/files/www.conf"
+        content = tasks["Configure www.conf"]["ansible.builtin.copy"]["content"].replace("'www.conf'", "'" + str(packaged) + "'")
+        checked = packaged.read_text().replace("user = us3", "user = apache").replace(
+            "listen.owner = us3", "listen.owner = apache").replace("php-fpm/www-error.log", "lims-php/www-error.log")
+        read = tasks["Check whether PHP can load Imagick"]["ansible.builtin.command"]
+        build = tasks["Install the Imagick extension"]["ansible.builtin.shell"]["cmd"]
+        download = tasks["Download the Imagick source with the required checksum"]
+        for chosen, pool, test, source in [
+                ({}, packaged.read_text(), "extension_loaded('imagick')", "imagick-3.8.1"),
+                ({"lims_php_pool_user": "apache", "lims_php_pool_error_log": "/var/log/lims-php/www-error.log",
+                  "lims_php_imagick_sha256": "a" * 64}, checked, "phpversion('imagick') === '3.8.1'", "/usr/local/src/imagick-3.8.1.tgz")]:
+            values = {**defaults, **chosen, "imagick_module": {"rc": 1}}
+            check_tasks([{"ansible.builtin.assert": {"that": ["pool | hash('sha256') == expected_pool", "read == expected_read", "build == expected_build"]},
+                          "vars": {"pool": content, "read": read, "build": build, "expected_pool": hashlib.sha256(pool.encode()).hexdigest(),
+                                   "expected_read": 'php -n -d extension=imagick.so -r "exit(' + test + ' ? 0 : 1);"',
+                                   "expected_build": "umask 022 && /usr/bin/pecl install -f " + source}}], values)
+            self.check_conditions(download, values, bool(chosen))
 
     def test_slurm_selection_matches_installed_profile(self):
         tasks = load("roles/lims_packages/tasks/slurm.yml")

@@ -7,6 +7,14 @@
     name: "{{ packages | reject('equalto', 'php-json') | list if (ansible_facts['distribution_major_version'] | int) >= 9 else packages }}"
     update_cache: true
 
+- name: Install the additional packages the caller lists
+  ansible.builtin.dnf:
+    name: "{{ lims_php_extra_packages }}"
+    state: present
+  when:
+    - lims_install_method | default('source') == 'source'
+    - lims_php_extra_packages | length > 0
+
 ## dbinst's show_image.php calls mb_strlen()
 - name: Install php-mbstring
   ansible.builtin.dnf:
@@ -19,15 +27,30 @@
 # an imagick.so built for another php version exists but does not load
 - name: Check whether PHP can load Imagick
   ansible.builtin.command: >-
-    php -n -d extension=imagick.so -r "exit(extension_loaded('imagick') ? 0 : 1);"
+    php -n -d extension=imagick.so -r "exit({{ "phpversion('imagick') === '" ~ lims_php_imagick_version ~ "'"
+    if lims_php_imagick_sha256 | length > 0 else "extension_loaded('imagick')" }} ? 0 : 1);"
   register: imagick_module
   changed_when: false
   failed_when: imagick_module.rc not in [0, 1] or (lims_install_method | default('source') != 'source' and imagick_module.rc != 0)
 
+- name: Download the Imagick source with the required checksum
+  ansible.builtin.get_url:
+    url: "https://pecl.php.net/get/imagick-{{ lims_php_imagick_version }}.tgz"
+    dest: "/usr/local/src/imagick-{{ lims_php_imagick_version }}.tgz"
+    checksum: "sha256:{{ lims_php_imagick_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - imagick_module.rc != 0
+    - lims_php_imagick_sha256 | length > 0
+
 # umask 022 so a host running Ansible with umask 0027 leaves imagick.so readable to php-fpm
 - name: Install the Imagick extension
   ansible.builtin.shell:
-    cmd: umask 022 && /usr/bin/pecl install -f imagick-{{ lims_php_imagick_version | quote }}
+    cmd: umask 022 && /usr/bin/pecl install -f {{ ('/usr/local/src/imagick-' ~ lims_php_imagick_version ~ '.tgz') | quote
+      if lims_php_imagick_sha256 | length > 0 else 'imagick-' ~ lims_php_imagick_version | quote }}
     # Empty stdin leaves PECL attached to the SSH terminal waiting for a prefix.
     stdin: "autodetect"
   timeout: 900
@@ -86,12 +109,17 @@
 - name: Configure www.conf
   ansible.builtin.copy:
     mode: "0644"
-    src: www.conf
+    content: >-
+      {{ lookup('ansible.builtin.file', 'www.conf', rstrip=false)
+         | regex_replace('(?m)^user = us3$', 'user = ' ~ lims_php_pool_user)
+         | regex_replace('(?m)^listen[.]owner = us3$', 'listen.owner = ' ~ lims_php_pool_user)
+         | replace('php_admin_value[error_log] = /var/log/php-fpm/www-error.log',
+                   'php_admin_value[error_log] = ' ~ lims_php_pool_error_log) }}
     dest: /etc/php-fpm.d/www.conf
     backup: true
   notify: restart php-fpm
 
-## www.conf's pool runs as user=us3, group=apache, but the log directory and
+## www.conf's pool runs as lims_php_pool_user, group=apache, but the log directory and
 ## its pre-existing log files (created root:root by the php-fpm package) are
 ## not writable by either -- the pool's own php_admin_value[error_log] and
 ## slowlog then fail to open silently, and nothing from that pool's PHP
@@ -109,13 +137,13 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: touch
-    owner: us3
+    owner: "{{ lims_php_pool_user }}"
     group: apache
     mode: "0664"
     access_time: preserve
     modification_time: preserve
   loop:
-    - /var/log/php-fpm/www-error.log
+    - "{{ lims_php_pool_error_log }}"
     - /var/log/php-fpm/www-slow.log
   when: not lims_pre_430 | default(false) | bool
 
@@ -126,7 +154,7 @@
   register: lims_php_socket
   changed_when: >-
     not lims_php_socket.stat.issock | default(false) or
-    lims_php_socket.stat.pw_name | default('') != 'us3' or
+    lims_php_socket.stat.pw_name | default('') != lims_php_pool_user or
     lims_php_socket.stat.gr_name | default('') != 'apache' or
     lims_php_socket.stat.mode | default('') != '0660'
   notify: restart php-fpm
