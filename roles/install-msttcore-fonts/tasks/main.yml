@@ -11,7 +11,7 @@
 
 - name: Get and extract cabextract source
   ansible.builtin.unarchive:
-    src: https://www.cabextract.org.uk/cabextract-1.9.1.tar.gz
+    src: "{{ lims_cabextract_source }}"
     dest: /tmp
     remote_src: true
 
