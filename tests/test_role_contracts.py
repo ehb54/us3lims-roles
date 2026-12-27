@@ -821,6 +821,29 @@ class RoleContracts(unittest.TestCase):
             self.check_conditions(tasks["Set the address that accepts Remote Desktop connections"], chosen, bool(address))
             self.check_conditions(tasks["Add xrdp (3389) to firewall"], chosen, opened)
 
+    def test_apache_options_are_off_by_default(self):
+        role = "roles/config-lims-apache/"
+        defaults = load(role + "defaults/main.yml")
+        off = {"lims_apache_replace_ssl_conf": False, "lims_apache_canonical_redirect": False,
+               "lims_apache_checked_restart": False}
+        self.assertEqual({k: defaults[k] for k in off}, off)
+        self.assertEqual((defaults["apache_user"], defaults["lims_apache_web_root_owner"]), ("us3", "us3"))
+        tasks = {t["name"]: t for t in load(role + "tasks/main.yml")}
+        self.check_conditions(tasks["Replace the packaged TLS configuration with its global settings only"], off, False)
+        self.check_conditions(load(role + "handlers/main.yml")[0], off, False)
+        # A supplied certificate uses neither certbot nor the self-signed steps.
+        for name in ("Certbot certificates", "Generate the self-signed private key", "Generate self signed ssl"):
+            self.check_conditions(tasks[name], {"self_signed": "supplied"}, False)
+        notify = tasks["Configure base apache2 config from template"]["notify"]
+        render = ("{{ lookup('ansible.builtin.template', '" + str(ROOT / role) + "/templates/' ~ item) }}")
+        base = {**{k: v for k, v in defaults.items() if not k.startswith("certbot")}, "www_user": "apache",
+                "hostname": "lims.test", "admin_email": "a@lims.test", "ssl_cert_path": "/c", "ssl_key_path": "/k"}
+        check_tasks([{"ansible.builtin.assert": {"that": [
+            "'\nUser us3\n' in web and 'RewriteCond' not in host", "'RewriteCond' in redirected", "notified == []"]},
+            "vars": {"web": render.replace("item", "'httpd.conf.j2'"), "host": render.replace("item", "'https-server.conf.j2'"),
+                     "redirected": render.replace("item) }}", "'https-server.conf.j2', template_vars={'lims_apache_canonical_redirect': true}) }}"),
+                     "notified": notify}}], base)
+
     def test_proxychains_package_replaces_the_bundled_program(self):
         self.assertEqual(load("roles/install-proxychains4/defaults/main.yml"),
                          {"install_proxychains4_native_package": False})

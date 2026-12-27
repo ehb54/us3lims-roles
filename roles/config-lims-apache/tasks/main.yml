@@ -17,7 +17,7 @@
   ansible.builtin.file:
     mode: "0755"
     path: "{{ www_base }}"
-    owner: us3
+    owner: "{{ lims_apache_web_root_owner }}"
     group: "{{ www_user }}"
     state: directory
 
@@ -85,6 +85,16 @@
     src: httpd.conf.j2
     dest: /etc/httpd/conf/httpd.conf
     backup: true
+  notify: "{{ ['restart apache'] if lims_apache_checked_restart | bool else [] }}"
+
+- name: Replace the packaged TLS configuration with its global settings only
+  ansible.builtin.template:
+    mode: "0644"
+    src: ssl.conf.j2
+    dest: /etc/httpd/conf.d/ssl.conf
+    backup: true
+  notify: restart apache
+  when: lims_apache_replace_ssl_conf | bool
 
 - name: Configure virtual host for redirect
   ansible.builtin.template:
