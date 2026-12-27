@@ -888,6 +888,35 @@ class RoleContracts(unittest.TestCase):
             for task in (library, program):
                 self.check_conditions(task, chosen, not native)
 
+    def test_small_role_settings_keep_their_defaults(self):
+        self.assertEqual(load("roles/install-msttcore-fonts/defaults/main.yml"),
+                         {"lims_cabextract_source": "https://www.cabextract.org.uk/cabextract-1.9.1.tar.gz"})
+
+        rasmol = load("roles/install-rasmol/defaults/main.yml")
+        self.assertEqual(rasmol["lims_rasmol_version"], "somo-modernize")
+        block = load("roles/install-rasmol/tasks/main.yml")[0]
+        for chosen, installs in [({}, True), ({"lims_rasmol_architectures": ["x86_64"]}, False),
+                                 ({"lims_rasmol_architectures": ["aarch64"]}, True)]:
+            self.check_conditions(block, {**rasmol, **chosen, "ansible_facts": {"architecture": "aarch64"}}, installs)
+
+        qwt = next(t["block"] for t in load("roles/build-qwt/tasks/main.yml") if "block" in t)
+        for task in (t for t in qwt if "qwt_sha256 | length > 0" == t.get("when")):
+            for checksum in ("", "0" * 64):
+                self.check_conditions(task, {"qwt_sha256": checksum}, bool(checksum))
+        self.assertEqual(load("roles/build-qwt/defaults/main.yml")["qwt_sha256"], "")
+
+    def test_reverse_tunnel_command(self):
+        render = "{{ lookup('template', '" + str(ROOT / "roles/install-reverse-tunnel-service/templates/rtunnel.service.j2") + "') }}"
+        base = {**load("roles/install-reverse-tunnel-service/defaults/main.yml"), "rtunnel_user": "u", "rtunnel_ip": "h",
+                "rtunnel_service_port": 22001, "rtunnel_service_ssh_extras": "-J j"}
+        site = {"rtunnel_service_account": "support", "rtunnel_service_key": "/k", "rtunnel_service_host_key_check": "yes"}
+        for chosen, user, command in [
+                ({}, "usadmin", "ssh -o StrictHostKeyChecking=accept-new -J j -i /home/usadmin/.ssh/id_rsa -N -R 22001:localhost:22 u@h"),
+                (site, "support", "ssh -o StrictHostKeyChecking=yes -J j -i /k -N -R 22001:localhost:22 u@h")]:
+            with self.subTest(user=user):
+                check_tasks([{"vars": {"unit": render}, "ansible.builtin.assert": {"that": [
+                    "'\\nUser=" + user + "\\n' in unit", "'\\nExecStart=" + command + "\\n' in unit"]}}], {**base, **chosen})
+
     def test_postfix_relay_settings(self):
         defaults = load("roles/install-postfix/defaults/main.yml")
         block = next(t for t in load("roles/install-postfix/tasks/relay.yml") if "postfix_settings" in t.get("vars", {}))
