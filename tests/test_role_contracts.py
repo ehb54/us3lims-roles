@@ -813,6 +813,9 @@ class RoleContracts(unittest.TestCase):
         self.assertEqual(load("roles/install-xrdp/defaults/main.yml"), {
             "install_xrdp_sesman_address": "0.0.0.0", "install_xrdp_address": "", "install_xrdp_open_firewall": True})
         tasks = {t["name"]: t for t in load("roles/install-xrdp/tasks/main.yml")}
+        # Recent packages ship no ListenAddress line; at the end of the file it would be in another section.
+        line = tasks["Set the address of the xrdp session manager"]["ansible.builtin.lineinfile"]
+        self.assertEqual(line["insertafter"], r"^\[Globals\]")
         for address, opened in [("", True), ("127.0.0.1", False)]:
             chosen = {"install_xrdp_address": address, "install_xrdp_open_firewall": opened}
             self.check_conditions(tasks["Set the address that accepts Remote Desktop connections"], chosen, bool(address))

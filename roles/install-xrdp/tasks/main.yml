@@ -25,6 +25,7 @@
     path: /etc/xrdp/sesman.ini
     regexp: "^ListenAddress="
     line: "ListenAddress={{ install_xrdp_sesman_address }}"
+    insertafter: '^\[Globals\]'
   notify: restart xrdp-sesman
 
 - name: Set the address that accepts Remote Desktop connections
