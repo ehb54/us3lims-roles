@@ -343,6 +343,15 @@ class RoleContracts(unittest.TestCase):
             stat = changes if "exists" in changes else {**healthy, **changes}
             check_tasks([guard], dict(lims_php_socket=dict(stat=stat), lims_php_pool_user="us3", needs_restart=bool(changes)))
 
+    def test_us3_sources_are_installed_unless_the_caller_did(self):
+        self.assertIs(load("roles/config-lims-us3-user/defaults/main.yml")["lims_us3_install_sources"], True)
+        checkouts = [t for t in load("roles/config-lims-us3-user/tasks/main.yml")
+                     if t.get("ansible.builtin.include_role", {}).get("name") == "release-gate"]
+        self.assertEqual([t["vars"]["release_gate_label"] for t in checkouts], ["us3_sql", "us3lims_dbutils", "us3lims_gridctl"])
+        for task in checkouts:
+            for install in (True, False):
+                self.check_conditions(task, {"lims_us3_install_sources": install}, install)
+
     def test_php_pool_account_and_pinned_imagick(self):
         defaults = load("roles/config-lims-php/defaults/main.yml")
         self.assertEqual(defaults, {

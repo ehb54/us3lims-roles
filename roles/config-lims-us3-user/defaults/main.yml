@@ -1,5 +1,8 @@
 branch: "{{ us3_branch }}"
 
+# Set false when the caller has already put us3_sql, dbutils and gridctl in place under us3/lims.
+lims_us3_install_sources: true
+
 cron_enable_update_notice: 'no'
 
 submit_dir: '/srv/www/htdocs/uslims3/uslims3_data'

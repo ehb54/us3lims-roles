@@ -79,6 +79,7 @@
   ansible.builtin.include_role:
     name: release-gate
     tasks_from: checkout
+  when: lims_us3_install_sources | bool
   vars:
     release_gate_label: us3_sql
     release_gate_dest: "{{ user_home }}/us3/lims/database/sql"
@@ -89,6 +90,7 @@
   ansible.builtin.include_role:
     name: release-gate
     tasks_from: checkout
+  when: lims_us3_install_sources | bool
   vars:
     release_gate_label: us3lims_dbutils
     release_gate_dest: "{{ user_home }}/us3/lims/database/utils"
@@ -112,6 +114,7 @@
   ansible.builtin.include_role:
     name: release-gate
     tasks_from: checkout
+  when: lims_us3_install_sources | bool
   vars:
     release_gate_label: us3lims_gridctl
     release_gate_dest: "{{ user_home }}/us3/lims/bin"
