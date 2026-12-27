@@ -86,6 +86,36 @@
   loop_control:
     label: "{{ item.zone }} {{ item.interface }}"
 
+# At boot NetworkManager puts an interface whose profile names no zone in the default zone, whatever firewalld recorded.
+- name: Find the NetworkManager profiles of the interfaces
+  ansible.builtin.command:
+    argv: [nmcli, -g, GENERAL.CON-UUID, device, show, "{{ item.interface }}"]
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    label: "{{ item.interface }}"
+  register: lims_firewall_profiles
+  changed_when: false
+  failed_when: false
+
+- name: Read the zones the profiles name
+  ansible.builtin.command:
+    argv: [nmcli, -g, connection.zone, connection, show, "{{ item.stdout | trim }}"]
+  loop: "{{ lims_firewall_profiles.results }}"
+  loop_control:
+    label: "{{ item.item.interface }}"
+  register: lims_firewall_profile_zones
+  changed_when: false
+  when: item.rc == 0 and item.stdout | trim | length > 0
+
+- name: Name the zones in the profiles, so they hold after a restart
+  ansible.builtin.command:
+    argv: [nmcli, connection, modify, "{{ item.item.stdout | trim }}", connection.zone, "{{ item.item.item.zone }}"]
+  loop: "{{ lims_firewall_profile_zones.results }}"
+  loop_control:
+    label: "{{ item.item.item.zone }} {{ item.item.item.interface }}"
+  changed_when: true
+  when: item is not skipped and item.stdout | trim != item.item.item.zone
+
 - name: Read the rules of the zones
   ansible.posix.firewalld_info:
     zones: "{{ lims_firewall_zones | map(attribute='zone') | list }}"

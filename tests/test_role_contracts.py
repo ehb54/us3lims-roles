@@ -842,6 +842,18 @@ class RoleContracts(unittest.TestCase):
                 env = {"SSH_CONNECTION": connection} if connection else {}
                 check_tasks(checks[1:3], {"ansible_facts": {**facts, "env": env}, "lims_firewall_zones": zones}, expected)
 
+    def test_firewall_zones_are_named_in_the_network_profiles(self):
+        tasks = {t["name"]: t for t in load("roles/config-lims-firewall/tasks/zones.yml")}
+        read = tasks["Read the zones the profiles name"]
+        write = tasks["Name the zones in the profiles, so they hold after a restart"]
+        for found, known in [({"rc": 0, "stdout": "uuid"}, True), ({"rc": 0, "stdout": ""}, False),
+                             ({"rc": 2, "stdout": ""}, False)]:  # rc 2: no nmcli on the server
+            self.check_conditions(read, {"item": found}, known)
+        profile = {"stdout": "uuid", "item": {"zone": "inner", "interface": "eth1"}}
+        for result, changed in [({"stdout": "", "changed": False}, True), ({"stdout": "public", "changed": False}, True),
+                                ({"stdout": "inner", "changed": False}, False), ({"skipped": True, "changed": False}, False)]:
+            self.check_conditions(write, {"item": {**result, "item": profile}}, changed)
+
     def test_xrdp_defaults(self):
         self.assertEqual(load("roles/install-xrdp/defaults/main.yml"), {
             "install_xrdp_sesman_address": "0.0.0.0", "install_xrdp_address": "", "install_xrdp_open_firewall": True})
