@@ -818,6 +818,17 @@ class RoleContracts(unittest.TestCase):
             self.check_conditions(tasks["Set the address that accepts Remote Desktop connections"], chosen, bool(address))
             self.check_conditions(tasks["Add xrdp (3389) to firewall"], chosen, opened)
 
+    def test_proxychains_package_replaces_the_bundled_program(self):
+        self.assertEqual(load("roles/install-proxychains4/defaults/main.yml"),
+                         {"install_proxychains4_native_package": False})
+        package, library, config, program = load("roles/install-proxychains4/tasks/main.yml")
+        self.assertNotIn("when", config)
+        for native in (False, True):
+            chosen = {"install_proxychains4_native_package": native}
+            self.check_conditions(package, chosen, native)
+            for task in (library, program):
+                self.check_conditions(task, chosen, not native)
+
     def test_postfix_relay_settings(self):
         defaults = load("roles/install-postfix/defaults/main.yml")
         block = next(t for t in load("roles/install-postfix/tasks/relay.yml") if "postfix_settings" in t.get("vars", {}))
