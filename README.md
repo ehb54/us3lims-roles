@@ -324,6 +324,9 @@ Supply a numeric `rtunnel_service_port` or set `rtunnel_service_enabled: false`
 and `rtunnel_service_state: stopped`. SSH accepts a new tunnel host on first
 contact and refuses changed keys. Provision the known host key in advance
 when first contact must also be verified.
+`rtunnel_service_account`, `rtunnel_service_key` and
+`rtunnel_service_host_key_check` change the account, key file and host key
+check (`"yes"` refuses an unknown host).
 
 Check the release, credentials, administrator mapping and deployment settings
 without provisioning. Use the same inventory and vault for the installation.
