@@ -809,6 +809,15 @@ class RoleContracts(unittest.TestCase):
                 env = {"SSH_CONNECTION": connection} if connection else {}
                 check_tasks(checks[1:3], {"ansible_facts": {**facts, "env": env}, "lims_firewall_zones": zones}, expected)
 
+    def test_xrdp_defaults(self):
+        self.assertEqual(load("roles/install-xrdp/defaults/main.yml"), {
+            "install_xrdp_sesman_address": "0.0.0.0", "install_xrdp_address": "", "install_xrdp_open_firewall": True})
+        tasks = {t["name"]: t for t in load("roles/install-xrdp/tasks/main.yml")}
+        for address, opened in [("", True), ("127.0.0.1", False)]:
+            chosen = {"install_xrdp_address": address, "install_xrdp_open_firewall": opened}
+            self.check_conditions(tasks["Set the address that accepts Remote Desktop connections"], chosen, bool(address))
+            self.check_conditions(tasks["Add xrdp (3389) to firewall"], chosen, opened)
+
 
 if __name__ == "__main__":
     unittest.main()

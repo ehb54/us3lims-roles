@@ -20,11 +20,25 @@
     line: "MaxDisplayNumber=150"
   notify: restart xrdp-sesman
 
-- name: Config xrdp listen to 0.0.0.0
+- name: Set the address of the xrdp session manager
   ansible.builtin.lineinfile:
     path: /etc/xrdp/sesman.ini
     regexp: "^ListenAddress="
-    line: ListenAddress=0.0.0.0
+    line: "ListenAddress={{ install_xrdp_sesman_address }}"
+  notify: restart xrdp-sesman
+
+- name: Set the address that accepts Remote Desktop connections
+  community.general.ini_file:
+    path: /etc/xrdp/xrdp.ini
+    section: Globals
+    option: port
+    value: "tcp://{{ install_xrdp_address }}:3389"
+    no_extra_spaces: true
+    owner: root
+    group: root
+    mode: "0644"
+  when: install_xrdp_address | length > 0
+  notify: restart xrdp-sesman
 
 - name: Add xrdp (3389) to firewall
   ansible.posix.firewalld:
@@ -33,6 +47,7 @@
     permanent: true
     immediate: true
     state: enabled
+  when: install_xrdp_open_firewall | bool
 
 - name: Enable xrdp
   ansible.builtin.service:
