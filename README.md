@@ -314,6 +314,9 @@ alone do not establish application readiness.
 
 Both entry points need the six database passwords below and the mail relay
 credentials `postfix_relay_smtp_user` and `postfix_relay_smtp_password`.
+Leave the relay credentials out for a relay without a login
+(`postfix_relay_login: false`) or a server that sends no mail
+(`postfix_relay_enabled: false`).
 Store them in an Ansible Vault file outside this checkout. Empty values,
 example passwords and line breaks are refused. The existing INI and PHP
 formats require database passwords without quotes or backslashes.

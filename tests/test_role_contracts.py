@@ -818,6 +818,28 @@ class RoleContracts(unittest.TestCase):
             self.check_conditions(tasks["Set the address that accepts Remote Desktop connections"], chosen, bool(address))
             self.check_conditions(tasks["Add xrdp (3389) to firewall"], chosen, opened)
 
+    def test_postfix_relay_settings(self):
+        defaults = load("roles/install-postfix/defaults/main.yml")
+        block = next(t for t in load("roles/install-postfix/tasks/relay.yml") if "postfix_settings" in t.get("vars", {}))
+        base = {"inet_interfaces": "loopback-only", "inet_protocols": "ipv4", "relayhost": "[relay.test]:587",
+                "smtp_use_tls": "yes", "smtp_sasl_password_maps": "hash:/etc/postfix/sasl/sasl_passwd",
+                "smtp_sasl_auth_enable": "yes", "smtp_sasl_security_options": "", "smtp_tls_security_level": "may",
+                "myhostname": "lims.test", "mydomain": "lims.test", "myorigin": "lims.test", "mydestination": ""}
+        verified = {"smtp_tls_security_level": "secure", "smtp_tls_CAfile": "/etc/pki/tls/certs/ca-bundle.crt"}
+        for chosen, changed in [
+                ({}, {}), ({"postfix_relay_login": False}, {"smtp_sasl_password_maps": "", "smtp_sasl_auth_enable": "no"}),
+                ({"postfix_relay_verify_tls": True}, verified),
+                ({"postfix_relay_verify_tls": True, "postfix_relay_ca_source": "/ca.pem"},
+                 {**verified, "smtp_tls_CAfile": "/etc/postfix/relay-ca.pem"}),
+                ({"postfix_extra_settings": {"smtp_tls_wrappermode": "yes", "smtp_sasl_security_options": "noanonymous"}},
+                 {"smtp_tls_wrappermode": "yes", "smtp_sasl_security_options": "noanonymous"})]:
+            with self.subTest(chosen=chosen):
+                check_tasks([{"vars": block["vars"], "ansible.builtin.assert": {
+                    "that": "(written | items2dict) == expected"}}],
+                    {**defaults, **chosen, "written": block["block"][0]["loop"], "expected": {**base, **changed},
+                     "ansible_facts": {"os_family": "RedHat"}, "postfix_db_type": {"stdout": "hash"},
+                     "postfix_hostname": "lims.test", "postfix_relay_smtp_host": "relay.test", "postfix_relay_smtp_port": 587})
+
 
 if __name__ == "__main__":
     unittest.main()

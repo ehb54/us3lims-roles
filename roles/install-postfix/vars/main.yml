@@ -1,2 +1,3 @@
 ---
 # vars file for install-postfix
+postfix_disabled_transport: "error:Outgoing email disabled by site configuration"

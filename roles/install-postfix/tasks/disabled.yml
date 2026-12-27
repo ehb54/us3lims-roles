@@ -1,0 +1,37 @@
+---
+- name: Look for an existing Postfix configuration
+  ansible.builtin.stat:
+    path: /etc/postfix/main.cf
+  register: postfix_existing
+
+# An empty relayhost alone would still deliver directly to other mail servers.
+- name: Block outgoing mail in an existing Postfix
+  when: postfix_existing.stat.exists
+  block:
+    - name: Read the settings that send mail out
+      ansible.builtin.command:
+        argv: [postconf, -h, "{{ item.key }}"]
+      loop: "{{ postfix_disabled_settings | dict2items }}"
+      register: postfix_outgoing
+      changed_when: false
+      check_mode: false
+      vars:
+        postfix_disabled_settings:
+          relayhost: ""
+          smtp_sasl_auth_enable: "no"
+          smtp_sasl_password_maps: ""
+          default_transport: "{{ postfix_disabled_transport }}"
+          relay_transport: "{{ postfix_disabled_transport }}"
+
+    - name: Change the settings that differ
+      ansible.builtin.command:
+        argv: [postconf, -e, "{{ item.item.key }}={{ item.item.value }}"]
+      loop: "{{ postfix_outgoing.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+      when: item.stdout != item.item.value
+      changed_when: true
+      notify: Restart configured Postfix
+
+    - name: Remove the credentials
+      ansible.builtin.include_tasks: remove-credentials.yml

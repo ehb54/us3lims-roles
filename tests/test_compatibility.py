@@ -72,6 +72,11 @@ class CompatibilityTests(unittest.TestCase):
             self.check_request(8, inputs, play=play, tag="site-inputs")
         self.check_request(8, dict(inputs, lims_update_people_databases=["uslims3_Lab", "uslims3_Core"]),
                            play=LEGACY, tag="site-inputs")
+        # Only a server that sends mail through a relay with a login needs its credentials.
+        no_relay = {k: v for k, v in inputs.items() if not k.startswith("postfix_relay_smtp")}
+        self.check_request(8, no_relay, "Set postfix", play=LEGACY, tag="site-inputs")
+        for choice in ("postfix_relay_enabled", "postfix_relay_login"):
+            self.check_request(8, dict(no_relay, **{choice: False}), play=LEGACY, tag="site-inputs")
         for overrides, error in [
             ({"lims_update_people_databases": "uslims3_Demo"}, "Supply a list"),
             ({"lims_update_people_databases": ["uslims3_*"]}, "Supply a list"),
