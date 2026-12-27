@@ -2,9 +2,7 @@
 - name: Install dependencies
   when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
-    name:
-      - firewalld
-      - firewall-config
+    name: "{{ ['firewalld'] + ([] if lims_firewall_zones | length > 0 else ['firewall-config']) }}"
     update_cache: true
 
 - name: Ensure firewalld is started
@@ -24,6 +22,7 @@
     - http
     - ssh
     - mysql
+  when: lims_firewall_zones | length == 0
 
 ## us_mpi_analysis sends each job's status to us3-listen on this UDP port (config-lims-lims's
 ## udpport). Without it, firewalld drops the status messages, and a job's status stays
@@ -35,4 +34,10 @@
     permanent: true
     immediate: true
     state: enabled
-  when: not NO_LIMS | default(false) | bool
+  when:
+    - not NO_LIMS | default(false) | bool
+    - lims_firewall_zones | length == 0
+
+- name: Manage only the listed zones
+  ansible.builtin.include_tasks: zones.yml
+  when: lims_firewall_zones | length > 0

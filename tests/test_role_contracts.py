@@ -774,6 +774,41 @@ class RoleContracts(unittest.TestCase):
                 "that": "((" + ") and (".join(package["when"]) + ")) == expected"}}],
                 {"ansible_facts": {"os_family": "RedHat", "distribution_major_version": major}, "expected": expected})
 
+    def check_conditions(self, task, variables, expected):
+        when = task.get("when", True)
+        when = when if isinstance(when, list) else [when]
+        check_tasks([{"ansible.builtin.assert": {
+            "that": "((" + ") and (".join(map(str, when)) + ")) == expected"}}], {**variables, "expected": expected})
+
+    def test_firewall_opens_the_standard_services_only_without_zones(self):
+        role = "roles/config-lims-firewall/"
+        self.assertEqual(load(role + "defaults/main.yml"), {"lims_firewall_zones": []})
+        services, udp, zones = load(role + "tasks/main.yml")[-3:]
+        self.assertEqual(services["loop"], ["https", "http", "ssh", "mysql"])
+        for listed, standard in [([], True), ([{"zone": "public"}], False)]:
+            for task, runs in ((services, standard), (udp, standard), (zones, not standard)):
+                self.check_conditions(task, {"lims_firewall_zones": listed}, runs)
+
+    def test_firewall_zones_refuse_to_cut_the_ansible_connection(self):
+        checks = load("roles/config-lims-firewall/tasks/zones.yml")
+        self.assertIs(checks[0]["become"], False)
+        ssh = lambda address, port="22": "198.51.100.9 50000 " + address + " " + port
+        facts = {"interfaces": ["lo", "eth-0", "eth1"], "eth1": {"ipv4": {"address": "10.0.0.5"}},
+                 "eth_0": {"ipv4": {"address": "192.0.2.5"}, "ipv4_secondaries": [{"address": "192.0.2.6"}],
+                           "ipv6": [{"address": "2001:db8::5"}]}}
+        outer = {"zone": "public", "interface": "eth-0", "services": ["ssh"], "ports": ["2222/tcp"]}
+        inner = {"zone": "inner", "interface": "eth1", "services": [], "ports": []}
+        closed = {**outer, "services": ["http"], "ports": []}
+        for zones, connection, expected in [
+                ([outer, inner], ssh("192.0.2.5"), 0), ([outer, inner], ssh("10.0.0.5"), 2),
+                ([closed, inner], ssh("192.0.2.5"), 2), ([closed, inner], ssh("192.0.2.6"), 2),
+                ([closed, inner], ssh("2001:db8::5"), 2), ([outer], ssh("192.0.2.5", "2222"), 0),
+                ([outer], ssh("192.0.2.5", "2200"), 2), ([inner], None, 0), ([inner], ssh("203.0.113.1"), 0),
+                ([outer, {**inner, "zone": "public"}], None, 2), ([{**inner, "interface": "eth7"}], None, 2)]:
+            with self.subTest(zones=zones, connection=connection):
+                env = {"SSH_CONNECTION": connection} if connection else {}
+                check_tasks(checks[1:3], {"ansible_facts": {**facts, "env": env}, "lims_firewall_zones": zones}, expected)
+
 
 if __name__ == "__main__":
     unittest.main()
