@@ -1,11 +1,12 @@
 ---
 - name: Install rasmol
+  when: lims_rasmol_architectures | length == 0 or ansible_facts.architecture in lims_rasmol_architectures
   block:
     - name: Git clone rasmol repository
       ansible.builtin.git:
         repo: https://github.com/ehb54/rasmol.git
         dest: "/tmp/rasmol"
-        version: somo-modernize
+        version: "{{ lims_rasmol_version }}"
 
     - name: Copy rasmol binary to /opt/ultrascan3/bin/
       ansible.builtin.copy:
