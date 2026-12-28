@@ -1,2 +1,6 @@
 ---
 mpich_version: "v4.2.3"
+# Commit to build, which must be mpich_version; empty builds the mpich_version tag
+mpich_commit: ""
+# Names the header and manual directories and the mpi/mpich-<arch> module
+mpich_arch: x86_64

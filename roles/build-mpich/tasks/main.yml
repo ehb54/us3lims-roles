@@ -12,7 +12,7 @@
       ansible.builtin.git:
         repo: https://github.com/pmodels/mpich.git
         dest: /usr/local/src/mpich
-        version: "{{ mpich_version }}"
+        version: "{{ mpich_commit | default(mpich_version, true) }}"
         force: true
       register: mpich_source
 
@@ -22,11 +22,13 @@
       changed_when: false
       when: not ansible_check_mode
 
+    # The recipe counts with its architecture filled in, so naming it as a setting rebuilds nothing.
     - name: Identify the requested source, compiler and build recipe
       ansible.builtin.set_fact:
         mpich_build_id: >-
           {{ [mpich_source.after, mpich_compiler.stdout,
-              lookup('ansible.builtin.file', role_path ~ '/tasks/compile.yml')]
+              lookup('ansible.builtin.file', role_path ~ '/tasks/compile.yml')
+              | regex_replace('\{\{ mpich_arch \}\}', mpich_arch)]
              | to_json | hash('sha256') }}
       when: not ansible_check_mode
 
@@ -49,5 +51,5 @@
     - name: Deploy MPICH modulefile
       ansible.builtin.template:
         src: mpich-x86_64.module.j2
-        dest: /usr/share/modulefiles/mpi/mpich-x86_64
+        dest: "/usr/share/modulefiles/mpi/mpich-{{ mpich_arch }}"
         mode: "0644"

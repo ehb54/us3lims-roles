@@ -555,6 +555,14 @@ class RoleContracts(unittest.TestCase):
             if "ansible.builtin.shell" in task:
                 self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
 
+    def test_mpich_architecture_setting_rebuilds_nothing(self):
+        self.assertEqual(load("roles/build-mpich/defaults/main.yml"),
+                         {"mpich_version": "v4.2.3", "mpich_commit": "", "mpich_arch": "x86_64"})
+        recipe = (ROOT / "roles/build-mpich/tasks/compile.yml").read_text().replace("{{ mpich_arch }}", "x86_64")
+        # The recipe as it was before the setting. Any change here rebuilds MPICH on every server.
+        self.assertEqual(hashlib.sha256(recipe.encode()).hexdigest(),
+                         "1164ff2ab3dd64d2785b9d3f27518fa9fca966172928710ee05fb7bc0d1a8a17")
+
     def test_mpich_rebuild_decision(self):
         verify = load("roles/build-mpich/tasks/verify.yml")[-1]
         decision = load("roles/build-mpich/tasks/inspect.yml")[-1]
