@@ -14,6 +14,12 @@
       changed_when: false
       failed_when: slurm_package.stdout != slurm_ver
 
+    - name: Require a Slurm account that cannot log in
+      ansible.builtin.command: getent passwd slurm
+      register: slurm_account
+      changed_when: false
+      failed_when: slurm_account.stdout.split(':') | last != '/sbin/nologin'
+
     - name: Require an idle node with the selected cores
       ansible.builtin.command: sinfo -h -o '%T %c'
       register: node

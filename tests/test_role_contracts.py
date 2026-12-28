@@ -383,6 +383,12 @@ class RoleContracts(unittest.TestCase):
         unsigned = [i["name"] for i in installs if i.get("disable_gpg_check")]
         self.assertEqual(unsigned, ["{{ slurm_rpms.files | map(attribute='path') | list }}"])
 
+    def test_the_slurm_account_keeps_its_shell_and_home_unless_a_site_changes_them(self):
+        defaults = load("roles/config-lims-slurm/defaults/main.yml")
+        self.assertEqual((defaults["slurm_user_shell"], defaults["slurm_user_create_home"]), ("", True))
+        user = next(t for t in load("roles/config-lims-slurm/tasks/main.yml") if t["name"] == "Create slurm user")
+        self.assertEqual(user["ansible.builtin.user"]["shell"], "{{ slurm_user_shell | default(omit, true) }}")
+
     def test_slurm_selection_matches_installed_profile(self):
         tasks = load("roles/lims_packages/tasks/slurm.yml")
         names = ["slurm", "slurm-slurmctld", "slurm-slurmd"]

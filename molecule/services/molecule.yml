@@ -27,6 +27,8 @@ provisioner:
         slurm_ver: 26.05.5
         slurm_sha1: f094946597083938ba8dade5dbb163f8087a7d67
         slurm_cores: 2
+        slurm_user_shell: /sbin/nologin
+        slurm_user_create_home: false
         self_signed: "yes"
         # The options a site uses when the pages run as Apache's own account and the sources are already there.
         www_user: apache

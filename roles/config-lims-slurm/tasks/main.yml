@@ -134,6 +134,8 @@
     system: true
     uid: 21001
     group: slurm
+    shell: "{{ slurm_user_shell | default(omit, true) }}"
+    create_home: "{{ slurm_user_create_home | bool }}"
 
 - name: Create slurm log dir
   ansible.builtin.file:
