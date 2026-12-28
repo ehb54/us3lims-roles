@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -272,6 +273,7 @@ class RoleContracts(unittest.TestCase):
         guard = load("convert.yml")[0]["tasks"][1]
         task = load("roles/lims_maintenance/tasks/conversion.yml")[0]
         probe = {"ansible.builtin.debug": {"msg": task["ansible.builtin.command"]["argv"]}, "vars": task["vars"]}
+        probe["vars"]["lims_maintenance_password_argv"] = []
         bare = check_tasks([guard, probe], dict(lims_conversion_step="check"))
         self.assertNotIn("--single-tenant", bare)
         settings = dict(single_tenant="no", local_cluster="us3iab-node0", site_admin_email="ops@example.invalid")
@@ -765,6 +767,41 @@ class RoleContracts(unittest.TestCase):
         cleanup = load("roles/lims_maintenance/tasks/main.yml")[-1]["always"][0]
         self.assertEqual(cleanup["block"][0]["ansible.builtin.import_tasks"], "restore.yml")
         self.assertEqual(cleanup["always"][0]["ansible.builtin.include_role"]["tasks_from"], "resume.yml")
+
+    def test_dbutils_gets_the_root_password_on_standard_input_only(self):
+        password = "fix'ture \\ $HOME #1"
+        for name, step, given in [("apply", "", password), ("apply", "", None), ("conversion", "apply", password),
+                                  ("conversion", "check", password), ("conversion", "apply", None)]:
+            with self.subTest(name=name, step=step, given=given), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                utils = root / "us3/lims/database/utils"
+                utils.mkdir(parents=True)
+                php = root / "php"
+                php.write_text(f"#!{sys.executable}\nimport json, os, sys\n"
+                               f"json.dump([os.environ.get('DBPW'), sys.argv[1:], sys.stdin.read()], open({str(root / 'seen')!r}, 'w'))\n"
+                               "print('SUMMARY failures=0 pending=0 input=0 changes=0 instance_failures=0')\n")
+                php.chmod(0o755)
+                task = load(f"roles/lims_maintenance/tasks/{name}.yml")[0]
+                self.assertIs(task["no_log"], True)
+                self.assertNotIn("DBPW", task.get("environment", {}))
+                task["environment"] = dict(task.get("environment", {}), PATH=f"{folder}:{os.environ['PATH']}")
+                variables = dict(load("roles/lims_maintenance/vars/main.yml"), user_home=folder, www_base="/www",
+                                 lims_host_busy=False, lims_allow_logins_csv="", lims_conversion_step=step)
+                if given:
+                    variables["root_db_pass"] = given
+                play = root / "play.yml"
+                play.write_text(yaml.safe_dump([dict(hosts="localhost", gather_facts=False,
+                                                      vars=variables, tasks=[task])]))
+                run = subprocess.run(["ansible-playbook", "-vvv", "-i", "localhost,", "-c", "local", str(play)],
+                                     text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45,
+                                     env=dict(os.environ, ANSIBLE_NOCOLOR="1"))
+                self.assertEqual(run.returncode, 0, run.stdout)
+                self.assertNotIn("fix'ture", run.stdout)
+                seen, arguments, rest = json.loads((root / "seen").read_text())
+                self.assertEqual(seen, None if step == "check" else given)
+                self.assertEqual(arguments[0], "uslims_upgrade.php")
+                self.assertEqual(rest, "")
+                self.assertNotIn(password, arguments)
 
     def test_dbutils_result_handling(self):
         tasks = load("roles/lims_maintenance/tasks/apply.yml")[1:]

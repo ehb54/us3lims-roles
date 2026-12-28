@@ -3,8 +3,10 @@
   ansible.builtin.command:
     chdir: "{{ user_home }}/us3/lims/database/utils"
     argv: >-
-      {{ ['php', 'uslims_upgrade.php', '--apply', '--yes', '--www', www_base]
+      {{ (lims_maintenance_password_argv if root_db_pass | default('') else [])
+         + ['php', 'uslims_upgrade.php', '--apply', '--yes', '--www', www_base]
          + (['--allow-login', lims_allow_logins_csv] if lims_allow_logins_csv else []) }}
+    stdin: "{{ root_db_pass | default('') or omit }}"
   environment:
     LIMS_CRON_JOBS_ELSEWHERE_OK: "1"
     LIMS_ALLOW_LOGINS: "{{ lims_allow_logins_csv }}"
@@ -13,6 +15,7 @@
   # dbutils reports instance-only failures separately. Evaluate both counts
   # after the command so Ansible never templates a previous call's result.
   failed_when: false
+  no_log: true
   when: not lims_host_busy | bool
 
 - name: Classify the dbutils result

@@ -96,6 +96,15 @@
   register: grant_marker
   failed_when: grant_marker.stat.exists != (not lims_pre_430 | bool)
 
+- name: Read the hash of the password the command was given
+  ansible.builtin.slurp:
+    src: /tmp/fixture-password-hash
+  register: password_hash
+
+- name: Require MariaDB root's password in the command's environment
+  ansible.builtin.assert:
+    that: password_hash.content | b64decode == root_db_pass | hash('sha256')
+
 - name: Read what the command saw and what the installer restored
   ansible.builtin.slurp:
     src: "{{ item }}"
