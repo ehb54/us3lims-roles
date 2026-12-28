@@ -563,6 +563,14 @@ class RoleContracts(unittest.TestCase):
         self.assertEqual(hashlib.sha256(recipe.encode()).hexdigest(),
                          "1164ff2ab3dd64d2785b9d3f27518fa9fca966172928710ee05fb7bc0d1a8a17")
 
+    def test_mpich_source_is_cleaned_only_before_a_rebuild(self):
+        tasks = load("roles/build-mpich/tasks/main.yml")[0]["block"]
+        build = next(i for i, t in enumerate(tasks) if t.get("ansible.builtin.include_tasks") == "compile.yml")
+        clean = tasks[build - 1]
+        self.assertEqual(clean["ansible.builtin.command"],
+                         {"cmd": "git clean -ffdxq", "chdir": "/usr/local/src/mpich"})
+        self.assertEqual(clean["when"], tasks[build]["when"])
+
     def test_mpich_rebuild_decision(self):
         verify = load("roles/build-mpich/tasks/verify.yml")[-1]
         decision = load("roles/build-mpich/tasks/inspect.yml")[-1]
