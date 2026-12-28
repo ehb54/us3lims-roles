@@ -110,6 +110,8 @@
       ansible.builtin.dnf:
         name: "{{ slurm_rpms.files | map(attribute='path') | list }}"
         allowerasing: true
+        # Built here a moment ago from the verified archive, so they carry no signature.
+        disable_gpg_check: true
         state: present
   always:
     - name: Remove this run's build directory

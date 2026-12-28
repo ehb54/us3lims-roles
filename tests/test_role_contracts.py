@@ -376,6 +376,13 @@ class RoleContracts(unittest.TestCase):
                                    "expected_build": "umask 022 && /usr/bin/pecl install -f " + source}}], values)
             self.check_conditions(download, values, bool(chosen))
 
+    def test_only_the_slurm_packages_built_here_install_unsigned(self):
+        tasks = load("roles/config-lims-slurm/tasks/main.yml")
+        build = next(t for t in tasks if t["name"] == "Build and install Slurm from the selected source")
+        installs = [t["ansible.builtin.dnf"] for t in tasks + build["block"] if "ansible.builtin.dnf" in t]
+        unsigned = [i["name"] for i in installs if i.get("disable_gpg_check")]
+        self.assertEqual(unsigned, ["{{ slurm_rpms.files | map(attribute='path') | list }}"])
+
     def test_slurm_selection_matches_installed_profile(self):
         tasks = load("roles/lims_packages/tasks/slurm.yml")
         names = ["slurm", "slurm-slurmctld", "slurm-slurmd"]
