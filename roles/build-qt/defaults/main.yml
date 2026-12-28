@@ -1,9 +1,6 @@
 ---
-# EL10 takes Qt 6 from build-qt6. true builds Qt 5 there too, with the system GCC.
-qt5_allow_el10: false
 # With a sha256, only that source archive is used; empty accepts any.
 qt_sha256: ""
 # Qt modules to leave out of the build, e.g. [qtwebengine]
 qt_skip_modules: []
 qt5_platform: "{{ 'linux-g++-64' if ansible_facts['architecture'] == 'x86_64' else 'linux-g++' }}"
-qt5_gcc_enable: "{{ '' if (ansible_facts['distribution_major_version'] | int) >= 10 else '. /opt/rh/gcc-toolset-9/enable && ' }}"

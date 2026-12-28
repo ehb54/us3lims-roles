@@ -15,7 +15,6 @@
   when:
     - ansible_facts['os_family'] == "RedHat"
     - (ansible_facts['distribution_major_version'] | int) >= 10
-    - not qt5_allow_el10 | bool
     - not qt_installed_details.stat.exists or qt_force_rebuild is defined
 
 - name: Install, configure and compile qt
@@ -62,7 +61,7 @@
     - name: Install yum-utils for RedHat
       ansible.builtin.yum:
         name:
-          - "{{ 'dnf-plugins-core' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'yum-utils' }}"
+          - yum-utils
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Install mariadb-devel RedHat
@@ -85,9 +84,8 @@
 
     - name: Install missing dependencies RedHat
       ansible.builtin.yum:
-        enablerepo: "{{ crb_repo if (ansible_facts['distribution_major_version'] | int) >= 10 else omit }}"
         name:
-          - "{{ 'gcc-c++' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'gcc-toolset-9' }}"
+          - gcc-toolset-9
           - glib2-devel
           - libxcb
           - fontconfig-devel
@@ -103,7 +101,7 @@
           - libXext-devel
           - openssl-devel
           - subversion
-          - "{{ 'python-unversioned-command' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'python3' }}"
+          - python3
           - at-spi2-core-devel
           - xcb-util-wm-devel
           - xcb-util-image-devel
@@ -132,11 +130,11 @@
           #          - mesa-libOSMesa-devel
           - clang
           - llvm
-          - "{{ 'llvm' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'llvm-toolset' }}"
+          - llvm-toolset
           - llvm-devel
           - clang-devel
           - clang-libs
-          - "{{ 'clang-tools-extra' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'clang-tools-extra-devel' }}"
+          - clang-tools-extra-devel
         state: present
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
@@ -152,8 +150,7 @@
       # cannot install while the AppStream postgresql module hides postgresqlNN; nobest takes
       # the OS libpq-devel (or an already installed provider) instead of failing
       ansible.builtin.dnf:
-        # EL10's postgresql-devel brings the server's own client library
-        name: "{{ 'libpq-devel' if (ansible_facts['distribution_major_version'] | int) >= 10 else 'postgresql-devel' }}"
+        name: postgresql-devel
         nobest: true
         state: present
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
@@ -162,9 +159,7 @@
       community.general.alternatives:
         name: python
         path: /usr/bin/python3
-      when:
-        - ansible_facts['os_family'] in ["RedHat", "Rocky"]
-        - (ansible_facts['distribution_major_version'] | int) < 10
+      when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Install qt5 dependencies RedHat, best effort (needs matching source repos)
       ansible.builtin.command:
@@ -172,9 +167,7 @@
       register: qt5_builddep
       changed_when: "'Installed:' in qt5_builddep.stdout"
       failed_when: false
-      when:
-        - ansible_facts['os_family'] in ["RedHat", "Rocky"]
-        - (ansible_facts['distribution_major_version'] | int) < 10
+      when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
     - name: Report a failed yum-builddep qt5-devel
       ansible.builtin.debug:
@@ -244,7 +237,7 @@
       changed_when: true
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
-        cmd: umask 022 && {{ qt5_gcc_enable }}gcc -v 2> ../last_configure.gccversion && export MAKEFLAGS=-j{{ cores_for_parallel_compile }} &&
+        cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> ../last_configure.gccversion && export MAKEFLAGS=-j{{ cores_for_parallel_compile }} &&
           ../configure -prefix /opt/qt-{{ qt_version }} -release -opensource -confirm-license -platform {{ qt5_platform }} -nomake tests
           -nomake examples{% for module in qt_skip_modules %} -skip {{ module }}{% endfor %} -no-icu -xcb
           -xcb-xlib -plugin-sql-mysql -plugin-sql-psql -openssl-linked -system-proxies -D QT_SHAREDMEMORY -D QT_SYSTEMSEMAPHORE > ../last_configure.stdout 2>
@@ -266,7 +259,7 @@
       changed_when: true
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
-        cmd: umask 022 && {{ qt5_gcc_enable }}gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/build.gccversion && make -j{{
+        cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/build.gccversion && make -j{{
           cores_for_parallel_compile }} > /opt/qt-everywhere-src-{{ qt_version }}/build.stdout 2>> /opt/qt-everywhere-src-{{ qt_version }}/build.stderr
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
@@ -282,7 +275,7 @@
       changed_when: true
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
-        cmd: umask 022 && {{ qt5_gcc_enable }}gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/install.gccversion && make install -j{{
+        cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> /opt/qt-everywhere-src-{{ qt_version }}/install.gccversion && make install -j{{
           cores_for_parallel_compile }} > /opt/qt-everywhere-src-{{ qt_version }}/install.stdout 2> /opt/qt-everywhere-src-{{ qt_version }}/install.stderr
       when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
