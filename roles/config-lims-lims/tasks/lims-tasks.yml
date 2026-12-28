@@ -171,7 +171,7 @@
   ansible.builtin.file:
     path: "{{ www_uslims3_data }}"
     state: directory
-    mode: "0755"
+    mode: "{{ www_uslims3_data_mode }}"
     owner: "us3"
     group: "{{ www_user }}"
 

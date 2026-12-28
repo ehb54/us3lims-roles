@@ -12,7 +12,9 @@
 - name: Register the checkout for the installer
   ansible.builtin.command:
     argv: [git, config, --global, --add, safe.directory, "{{ release_gate_dest }}"]
-  when: release_gate_dest not in release_gate_paths.stdout_lines
+  when:
+    - not lims_sources_in_place | default(false) | bool
+    - release_gate_dest not in release_gate_paths.stdout_lines
   changed_when: true
 
 - name: Check the deployed version immediately before synchronization
@@ -74,8 +76,11 @@
     - lims_repeat_install | default(false) | bool
     - lims_install_method | default('source') == 'source'
 
+# lims_sources_in_place: the caller has unpacked this component from a frozen release
 - name: Synchronize the selected component
-  when: not lims_hostnative | default(false) | bool
+  when:
+    - not lims_hostnative | default(false) | bool
+    - not lims_sources_in_place | default(false) | bool
   ansible.builtin.git:
     repo: >-
       {{ release_gate_repo if lims_install_method | default('source') == 'source'

@@ -555,6 +555,23 @@ class RoleContracts(unittest.TestCase):
             if "ansible.builtin.shell" in task:
                 self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
 
+    def test_lims_sources_come_from_git_unless_they_are_in_place(self):
+        tasks = load("roles/release-gate/tasks/checkout.yml")
+        for name in ("Register the checkout for the installer", "Synchronize the selected component"):
+            task = next(t for t in tasks if t["name"] == name)
+            facts = {"release_gate_dest": "/x", "release_gate_paths": {"stdout_lines": []}}
+            self.check_conditions(task, facts, True)
+            self.check_conditions(task, {**facts, "lims_sources_in_place": True}, False)
+
+    def test_the_ini_file_and_data_directory_keep_their_defaults(self):
+        import jinja2
+        env = jinja2.Environment(trim_blocks=True, keep_trailing_newline=True)
+        env.filters["hash"] = lambda value, kind: kind
+        template = env.from_string((ROOT / "roles/config-lims-lims/templates/ini-template.j2").read_text())
+        self.assertNotIn("grants", template.render())
+        self.assertIn("[grants]\n  user = 'g'\n  password = 'p'\n", template.render(grants_db_user="g", grants_db_pass="p"))
+        self.assertEqual(load("roles/config-lims-lims/defaults/main.yml")["www_uslims3_data_mode"], "0755")
+
     def test_ultrascan_builds_clone_from_git_unless_the_source_is_in_place(self):
         for role in ("build-us3", "build-us-mpi"):
             self.assertIs(load("roles/" + role + "/defaults/main.yml")["us3_source_in_place"], False)
