@@ -214,6 +214,7 @@
         dest: "/opt/ultrascan3"
         update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
         umask: "0022"
+      when: not us3_source_in_place | bool
 
     - name: Revert /opt to standard ownership
       ansible.builtin.file:
@@ -280,7 +281,9 @@
   register: us_somo_installed_details
 
 - name: Install, configure and compile us_somo
-  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+  when:
+    - not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+    - us3_somo_architectures | length == 0 or ansible_facts['architecture'] in us3_somo_architectures
   become: false
   block:
     - name: Clean up build_somo.stdout, .stderr
@@ -365,16 +368,17 @@
     - name: Stop on makesomo.sh build errors
       ansible.builtin.include_tasks: makesomo-check.yml
 
-    - name: Make convenience us.sh, us_somo.sh us_env.sh
-      ansible.builtin.template:
-        src: "{{ item }}.j2"
-        dest: /opt/ultrascan3/bin/{{ item }}
-        mode: "0755"
-      with_items:
-        - us.sh
-        - us_somo.sh
-        - us_env.sh
-
+- name: Make convenience us.sh, us_somo.sh us_env.sh
+  become: false
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /opt/ultrascan3/bin/{{ item }}
+    mode: "0755"
+  loop: >-
+    {{ ['us.sh', 'us_env.sh']
+    if us3_somo_architectures | length > 0 and ansible_facts['architecture'] not in us3_somo_architectures
+    else ['us.sh', 'us_somo.sh', 'us_env.sh'] }}
+  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
 - name: In-place rebuild, give /opt/ultrascan3/bin its own owner and group back # noqa: risky-file-permissions
   ansible.builtin.file:

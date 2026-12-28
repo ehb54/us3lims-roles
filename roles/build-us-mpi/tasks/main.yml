@@ -34,8 +34,8 @@
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Set mpich as default mpi module
-  ansible.builtin.copy:
-    src: mpidotversion
+  ansible.builtin.template:
+    src: mpidotversion.j2
     dest: /usr/share/modulefiles/mpi/.version
     mode: "0644"
 
@@ -162,6 +162,7 @@
         version: "{{ us3_branch }}"
         dest: "{{ us3_nodb_path }}"
         update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
+      when: not us3_source_in_place | bool
 
     - name: Create the cluster installation directories
       ansible.builtin.file:
@@ -197,7 +198,7 @@
         chdir: "{{ us3_nodb_path }}"
         cmd: "{{ us3_gcc_enable }}gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr"
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool or us3_source_in_place | bool) else ['update']) + ['build', 'install'] }}"
       register: us3_make_uma_rh
       ## each step's result is read by make-uma-check.yml below, which fails the role on a failed one
       failed_when: false
@@ -209,7 +210,7 @@
         chdir: "{{ us3_nodb_path }}"
         cmd: gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool or us3_source_in_place | bool) else ['update']) + ['build', 'install'] }}"
       when: ansible_facts['os_family'] == "Debian"
       register: us3_make_uma_deb
       failed_when: false

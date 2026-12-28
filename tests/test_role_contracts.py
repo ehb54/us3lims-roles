@@ -555,6 +555,30 @@ class RoleContracts(unittest.TestCase):
             if "ansible.builtin.shell" in task:
                 self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
 
+    def test_ultrascan_builds_clone_from_git_unless_the_source_is_in_place(self):
+        for role in ("build-us3", "build-us-mpi"):
+            self.assertIs(load("roles/" + role + "/defaults/main.yml")["us3_source_in_place"], False)
+            tasks = [t for part in load("roles/" + role + "/tasks/main.yml") for t in part.get("block", [part])]
+            clone = next(t for t in tasks if "ansible.builtin.git" in t)
+            for in_place in (False, True):
+                self.check_conditions(clone, {"us3_source_in_place": in_place}, not in_place)
+        for step in (t for t in tasks if t["name"].startswith("Make us_mpi_analysis for")):
+            for in_place, rebuild, steps in [(False, False, ["update", "build", "install"]),
+                                             (True, False, ["build", "install"]), (False, True, ["build", "install"])]:
+                check_tasks([{"ansible.builtin.assert": {"that": ["steps == expected"]}}], {
+                    "steps": step["with_items"], "expected": steps,
+                    "us3_source_in_place": in_place, "us3_rebuild_in_place": rebuild})
+
+    def test_ultrascan_builds_somo_everywhere_by_default(self):
+        self.assertEqual(load("roles/build-us3/defaults/main.yml")["us3_somo_architectures"], [])
+        tasks = {t["name"]: t for t in load("roles/build-us3/tasks/main.yml")}
+        state = {"us_somo_installed_details": {"stat": {"exists": False}}, "us3_os_upgrade_rebuild": False}
+        for only, arch, built in [([], "aarch64", True), (["x86_64"], "x86_64", True), (["x86_64"], "aarch64", False)]:
+            facts = {**state, "us3_somo_architectures": only, "ansible_facts": {"architecture": arch}}
+            self.check_conditions(tasks["Install, configure and compile us_somo"], facts, built)
+            check_tasks([{"ansible.builtin.assert": {"that": ["('us_somo.sh' in scripts) == built"]}}], {
+                **facts, "built": built, "scripts": tasks["Make convenience us.sh, us_somo.sh us_env.sh"]["loop"]})
+
     def test_qt5_settings_keep_the_standard_build(self):
         defaults = load("roles/build-qt/defaults/main.yml")
         self.assertEqual({k: defaults[k] for k in ("qt5_allow_el10", "qt_sha256", "qt_skip_modules")},

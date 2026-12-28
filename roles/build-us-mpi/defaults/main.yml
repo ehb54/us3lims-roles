@@ -28,3 +28,12 @@ us3_build_system: qmake
 # load every Qt library from /opt/qt-<qt_version>/lib: the OS-upgrade converge (lims_os_upgrade,
 # ultrascan-tickets#1314) and upgrade-qt-playbook.yml's in_place=1 (ultrascan-tickets#1463)
 us3_rebuild_in_place: "{{ lims_os_upgrade | default(false) | bool }}"
+
+# true: the caller has put the ultrascan3 source in place, e.g. from a frozen release; git fetches nothing
+us3_source_in_place: false
+
+# As in build-mpich: names its header directory and the mpi/mpich-<arch> module
+mpich_arch: x86_64
+
+# libfabric provider for the ultrascan/mpi module to set, e.g. tcp; empty leaves the choice to libfabric
+us3_mpi_provider: ""

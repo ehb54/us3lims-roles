@@ -10,6 +10,9 @@ conflict ultrascan
 setenv        US_MPI        {{ us3_cluster_path }}
 setenv        US_NODB       {{ us3_nodb_path }}
 prepend-path  PATH          {{ us3_cluster_path }}/bin
+{% if us3_mpi_provider %}
+setenv        FI_PROVIDER   {{ us3_mpi_provider }}
+{% endif %}
 {% if lims_hostnative | default(false) | bool %}
 prepend-path  LD_LIBRARY_PATH {{ us3_cluster_path }}/lib:/usr/lib64/openmpi/lib
 {% else %}
