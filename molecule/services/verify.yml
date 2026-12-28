@@ -1,0 +1,105 @@
+---
+- name: Verify running services, a served page and a real job
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Require every service to be running and enabled # noqa: command-instead-of-module
+      ansible.builtin.command: "systemctl {{ item.0 }} {{ item.1 }}"
+      changed_when: false
+      loop: "{{ ['is-active', 'is-enabled'] | product(['munge', 'slurmctld', 'slurmd', 'php-fpm', 'httpd']) | list }}"
+
+    - name: Require the Slurm packages built from the selected release # noqa: command-instead-of-module
+      ansible.builtin.command: rpm -q --qf '%{VERSION}' slurm
+      register: slurm_package
+      changed_when: false
+      failed_when: slurm_package.stdout != slurm_ver
+
+    - name: Require an idle node with the selected cores
+      ansible.builtin.command: sinfo -h -o '%T %c'
+      register: node
+      changed_when: false
+      retries: 15
+      delay: 2
+      until: node.stdout == 'idle ' ~ slurm_cores
+
+    - name: Read the job settings the web tree gives to Slurm
+      ansible.builtin.command:
+        argv:
+          - php
+          - -r
+          - >-
+            require '/srv/www/htdocs/common/global_config.php';
+            echo json_encode(['cluster' => $default_local_cluster, 'single' => $single_tenant_deployment,
+            'details' => $cluster_details[$default_local_cluster]]);
+      register: global_config
+      changed_when: false
+
+    - name: Verify the job settings
+      ansible.builtin.assert:
+        that:
+          - settings.cluster == 'us3iab-node0'
+          - settings.single
+          - settings.details.maxproc == slurm_cores
+          - settings.details.ppn == slurm_cores
+          - "'openmpi' in settings.details.env_script_lines"
+      vars:
+        settings: "{{ global_config.stdout | from_json }}"
+
+    - name: Run the analysis stand-in as us3 through Slurm with those settings
+      ansible.builtin.command:
+        argv: [runuser, -u, us3, --, sbatch, --wait, --parsable, -n, "{{ slurm_cores }}", -o, /home/us3/job.out]
+        stdin: |
+          #!/bin/bash
+          {{ (global_config.stdout | from_json).details.env_script_lines }}
+          mpirun -np {{ slurm_cores }} us_mpi_analysis
+      register: job
+      changed_when: false
+      ignore_errors: true
+      timeout: 120
+
+    - name: Read the job output
+      ansible.builtin.command: cat /home/us3/job.out
+      register: job_output
+      changed_when: false
+
+    - name: Require every rank to have run in one job
+      ansible.builtin.assert:
+        that:
+          - job is succeeded
+          - "'fixture rank 0 of ' ~ slurm_cores in job_output.stdout"
+          - "'fixture rank ' ~ (slurm_cores - 1) ~ ' of ' ~ slurm_cores in job_output.stdout"
+        fail_msg: "{{ job.stderr | default('') }} {{ job_output.stdout }}"
+
+    - name: Load the front page through Apache and PHP
+      ansible.builtin.command:
+        argv: [curl, -sk, --resolve, "{{ hostname }}:443:127.0.0.1", -w, '\n%{http_code}', "https://{{ hostname }}/"]
+      register: page
+      changed_when: false
+
+    - name: Require a complete page without PHP errors
+      ansible.builtin.assert:
+        that:
+          - page.stdout_lines | last == '200'
+          - "'Fixture Lab' in page.stdout"
+          - "'</html>' in page.stdout | lower"
+          - page.stdout is not search('Fatal error|Warning:|Parse error')
+        fail_msg: "{{ page.stdout[-600:] }}"
+
+    - name: Read the LIMS credential file as the web account
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - apache
+          - --
+          - php
+          - -r
+          - echo json_encode(array_keys(parse_ini_file('/home/us3/lims/.us3lims.ini', true)));
+      register: sections
+      changed_when: false
+      failed_when: "'grants' not in sections.stdout | from_json"
+
+    - name: Write a job folder as the web account
+      ansible.builtin.command:
+        argv: [runuser, -u, apache, --, sh, -c, 'd=$(mktemp -d /srv/www/htdocs/uslims3/uslims3_data/job-XXXXXX) && rmdir "$d"']
+      changed_when: false

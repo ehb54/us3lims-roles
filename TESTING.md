@@ -39,6 +39,21 @@ Use the wrapper for the whole sequence. The scenario expects a disposable
 target and writes its system files. Never point it at a site inventory.
 It needs no production credentials, SSH keys or database exports.
 
+## Services on Oracle Linux 10
+
+```sh
+scripts/test-molecule-services.sh
+```
+
+This second scenario runs systemd in one Oracle Linux 10 container. It builds, installs and starts
+Slurm, installs PHP and Apache, configures the web sources already in place and detects the MPI
+runtime. It then requires a repeat to change nothing, loads the front page and runs an MPI program
+through Slurm as us3 with the settings the roles wrote. The program stands in for the analysis.
+
+It takes about ten minutes, needs network access for packages and sources and runs a privileged
+container for systemd and Slurm's cgroups, so it is not one of the workflow jobs. Run it when
+the Slurm, PHP, Apache, web or MPI runtime roles change. `KEEP_SERVER=1` leaves the container for inspection.
+
 The account jobs use their own container runner with a read-only checkout
 mount. Their logs distinguish the database version and each expected outcome.
 

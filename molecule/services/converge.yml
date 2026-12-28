@@ -1,0 +1,30 @@
+---
+- name: Install and start Slurm, PHP, Apache and the LIMS web tree
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Build, install and start Slurm
+      ansible.builtin.import_role:
+        name: config-lims-slurm
+
+    - name: Install PHP and the LIMS pool
+      ansible.builtin.import_role:
+        name: config-lims-php
+
+    - name: Install Apache and the LIMS virtual hosts
+      ansible.builtin.import_role:
+        name: config-lims-apache
+
+    - name: Configure the web sources already in place
+      ansible.builtin.import_role:
+        name: config-lims-lims
+
+    - name: Detect the MPI runtime and configure local jobs
+      ansible.builtin.import_role:
+        name: config-lims-mpi-runtime
+
+    - name: Enable the PHP pool
+      ansible.builtin.service:
+        name: php-fpm
+        enabled: true
+        state: started
