@@ -555,6 +555,30 @@ class RoleContracts(unittest.TestCase):
             if "ansible.builtin.shell" in task:
                 self.assertNotIn("root_db_pass", task["ansible.builtin.shell"]["cmd"])
 
+    def test_qt5_settings_keep_the_standard_build(self):
+        defaults = load("roles/build-qt/defaults/main.yml")
+        self.assertEqual({k: defaults[k] for k in ("qt5_allow_el10", "qt_sha256", "qt_skip_modules")},
+                         {"qt5_allow_el10": False, "qt_sha256": "", "qt_skip_modules": []})
+        tasks = {t["name"]: t for t in load("roles/build-qt/tasks/main.yml")}
+        refuse = tasks["Refuse to build Qt 5 on EL10"]
+        absent = {"qt_installed_details": {"stat": {"exists": False}}}
+        for major, allowed, refused in [("8", False, False), ("10", False, True), ("10", True, False)]:
+            facts = {"os_family": "RedHat", "distribution_major_version": major}
+            self.check_conditions(refuse, {**absent, "ansible_facts": facts, "qt5_allow_el10": allowed}, refused)
+        block = {t["name"]: t for t in tasks["Install, configure and compile qt"]["block"]}
+        command = block["Configure Qt on Red Hat with GCC 9"]["ansible.builtin.shell"]["cmd"]
+        toolset = ". /opt/rh/gcc-toolset-9/enable && gcc"
+        for major, arch, skip, present, missing in [
+                ("8", "x86_64", [], [toolset, "-platform linux-g++-64 ", "-nomake examples -no-icu"], ["-skip"]),
+                ("10", "aarch64", ["qtwebengine", "qtlocation"],
+                 ["umask 022 && gcc", "-platform linux-g++ ", "-nomake examples -skip qtwebengine -skip qtlocation -no-icu"],
+                 ["gcc-toolset"])]:
+            check_tasks([{"ansible.builtin.assert": {"that": ["item in command"]}, "loop": present},
+                         {"ansible.builtin.assert": {"that": ["item not in command"]}, "loop": missing}],
+                        {**defaults, "qt_skip_modules": skip, "command": command, "qt_version": "5.15.19",
+                         "cores_for_parallel_compile": 4,
+                         "ansible_facts": {"distribution_major_version": major, "architecture": arch}})
+
     def test_mpich_architecture_setting_rebuilds_nothing(self):
         self.assertEqual(load("roles/build-mpich/defaults/main.yml"),
                          {"mpich_version": "v4.2.3", "mpich_commit": "", "mpich_arch": "x86_64"})
