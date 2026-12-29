@@ -41,6 +41,14 @@ def check_tasks(tasks, variables, expected=0):
     return result.stdout
 
 
+class OfflinePackageSetTest(unittest.TestCase):
+    def test_the_compressor_the_daily_backup_uses_by_default_is_installed(self):
+        # uslims_daily_backup.php compresses with "pigz -f" unless db_config.php says otherwise,
+        # and stops after the first database when it is missing.
+        command = load("roles/lims_packages/tasks/install.yml")[0]["ansible.builtin.script"]["cmd"]
+        self.assertIn("pigz", command.split())
+
+
 class RoleContracts(unittest.TestCase):
     def test_packaged_sql_identity_requires_matching_manifest(self):
         tasks = load("roles/release-gate/tasks/checkout.yml")

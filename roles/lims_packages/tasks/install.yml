@@ -4,7 +4,7 @@
     cmd: >-
       offline.py {{ (lims_packages_root ~ '/' ~ item.path) | quote }} {{ item.sha256 }}
       acl glibc-langpack-en xz git rsync tar
-      gzip openssl python3-PyMySQL python3-cryptography policycoreutils-python-utils chrony
+      gzip pigz openssl python3-PyMySQL python3-cryptography policycoreutils-python-utils chrony
       firewalld openssh-clients openssh-server cronie sudo postfix
       cyrus-sasl-plain mariadb-server mariadb mariadb-pam httpd mod_ssl
       php php-fpm php-cli php-json php-mysqlnd php-mbstring php-process php-xml
