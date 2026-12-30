@@ -1,0 +1,6 @@
+---
+# With a sha256, only that source archive is used; empty accepts any.
+qt_sha256: ""
+# Qt modules to leave out of the build, e.g. [qtwebengine]
+qt_skip_modules: []
+qt5_platform: "{{ 'linux-g++-64' if ansible_facts['architecture'] == 'x86_64' else 'linux-g++' }}"

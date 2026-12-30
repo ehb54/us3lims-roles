@@ -5,6 +5,8 @@ prog "UltraScan" /opt/ultrascan3/etc/us3-icon-128x128.png env LD_LIBRARY_PATH=/o
 {% if install_commercial | default(false) | bool %}
 prog "US-GMP" /opt/ultrascan3/etc/us3-GMP-icon-128x128.png env LD_LIBRARY_PATH=/opt/qt-{{ qt_version }}/lib:/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib:/opt/ultrascan3/lib /opt/ultrascan3/bin/us_comproject
 {% endif %}
+{% if lims_desktop_has_somo | default(true) %}
 prog "US-SOMO" /opt/ultrascan3/etc/somo3_icon_512x512.png env LD_LIBRARY_PATH=/opt/qt-{{ qt_version }}/lib:/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}/lib:/opt/ultrascan3/lib /opt/ultrascan3/bin/us3_somo
+{% endif %}
 prog "Firefox" firefox firefox
 prog "Terminal" utilities-terminal xterm

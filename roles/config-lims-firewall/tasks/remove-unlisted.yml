@@ -1,0 +1,18 @@
+---
+- name: Remove services that are not listed
+  ansible.posix.firewalld:
+    zone: "{{ lims_firewall_zone.zone }}"
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ lims_firewall_current.services | difference(lims_firewall_zone.services) }}"
+
+- name: Remove ports that are not listed
+  ansible.posix.firewalld:
+    zone: "{{ lims_firewall_zone.zone }}"
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ lims_firewall_current.ports | map('join', '/') | difference(lims_firewall_zone.ports) }}"

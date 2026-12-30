@@ -30,5 +30,12 @@
     </Directory>
 {% endfor %}
 {% endif %}
+{% if lims_apache_canonical_redirect | bool %}
+
+    # Other host names (IP address, aliases) redirect to the canonical name.
+    RewriteEngine on
+    RewriteCond %{HTTP_HOST} !^{{ server_name | regex_escape }}(:443)?$ [NC]
+    RewriteRule ^ https://{{ server_name }}%{REQUEST_URI} [END,NE,R=permanent]
+{% endif %}
   </VirtualHost>
 </IfModule>

@@ -30,7 +30,21 @@
         mode: "0644"
         url: https://download.qt.io/archive/qt/{{ qt_major_version }}/{{ qt_version }}/single/qt-everywhere-opensource-src-{{ qt_version }}.tar.xz
         dest: /opt/qt-everywhere-src-{{ qt_version }}.tar.xz
+        checksum: "{{ ('sha256:' ~ qt_sha256) if qt_sha256 else omit }}"
       when: not qt_src_details.stat.exists
+
+    - name: Hash the Qt source archive
+      ansible.builtin.stat:
+        path: /opt/qt-everywhere-src-{{ qt_version }}.tar.xz
+        checksum_algorithm: sha256
+      register: qt_src_hash
+      when: qt_sha256 | length > 0
+
+    - name: Refuse a Qt source that differs from its checksum
+      ansible.builtin.assert:
+        that: qt_src_hash.stat.checksum == qt_sha256
+        fail_msg: /opt/qt-everywhere-src-{{ qt_version }}.tar.xz differs from qt_sha256.
+      when: qt_sha256 | length > 0
 
     - name: Check for extracted Qt sources
       ansible.builtin.stat:
@@ -184,7 +198,7 @@
 
     - name: Replace libs in qmake.conf
       ansible.builtin.replace:
-        path: /opt/qt-everywhere-src-{{ qt_version }}/qtbase/mkspecs/linux-g++-64/qmake.conf
+        path: /opt/qt-everywhere-src-{{ qt_version }}/qtbase/mkspecs/{{ qt5_platform }}/qmake.conf
         regexp: "X11R6/"
         replace: ""
 
@@ -224,7 +238,8 @@
       ansible.builtin.shell:
         chdir: /opt/qt-everywhere-src-{{ qt_version }}/shadow-build
         cmd: umask 022 && . /opt/rh/gcc-toolset-9/enable && gcc -v 2> ../last_configure.gccversion && export MAKEFLAGS=-j{{ cores_for_parallel_compile }} &&
-          ../configure -prefix /opt/qt-{{ qt_version }} -release -opensource -confirm-license -platform linux-g++-64 -nomake tests -nomake examples -no-icu -xcb
+          ../configure -prefix /opt/qt-{{ qt_version }} -release -opensource -confirm-license -platform {{ qt5_platform }} -nomake tests
+          -nomake examples{% for module in qt_skip_modules %} -skip {{ module }}{% endfor %} -no-icu -xcb
           -xcb-xlib -plugin-sql-mysql -plugin-sql-psql -openssl-linked -system-proxies -D QT_SHAREDMEMORY -D QT_SYSTEMSEMAPHORE > ../last_configure.stdout 2>
           ../last_configure.stderr
       # n.b. had to add  PSQL_PREFIX=/usr/pgsql-16 for gsk-eu

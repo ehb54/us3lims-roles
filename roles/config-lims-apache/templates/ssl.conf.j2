@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# Global TLS settings from the packaged ssl.conf; the LIMS HTTPS virtual host replaces its default host.
+Listen 443 https
+SSLPassPhraseDialog exec:/usr/libexec/httpd-ssl-pass-dialog
+SSLSessionCache         shmcb:/run/httpd/sslcache(512000)
+SSLSessionCacheTimeout  300
+SSLCryptoDevice builtin

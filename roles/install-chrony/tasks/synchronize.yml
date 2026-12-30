@@ -1,0 +1,13 @@
+---
+- name: Apply the new configuration before checking synchronization
+  ansible.builtin.meta: flush_handlers
+
+- name: Step the clock to the NTP time once
+  ansible.builtin.command: chronyc -a makestep
+  changed_when: false
+
+# waitsync checks every 5 seconds; a count of 0 would wait forever
+- name: Wait for chrony to synchronize
+  ansible.builtin.command:
+    argv: [chronyc, waitsync, "{{ [install_chrony_sync_wait_seconds | int // 5, 1] | max }}", "0.5", "0", "5"]
+  changed_when: false

@@ -1,4 +1,11 @@
 ---
+- name: Validate the Apache configuration
+  listen: restart apache
+  ansible.builtin.command:
+    argv: [httpd, -t]
+  changed_when: false
+  when: lims_apache_checked_restart | bool
+
 - name: Restart apache
   listen: restart apache
   ansible.builtin.service:

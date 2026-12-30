@@ -1,0 +1,56 @@
+---
+prerun: false
+driver:
+  name: default
+  options:
+    managed: false
+dependency:
+  enabled: false
+platforms:
+  - name: "${MOLECULE_SERVER}"
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+  inventory:
+    group_vars:
+      all:
+        ansible_connection: community.docker.docker
+        ansible_python_interpreter: /usr/bin/python3
+        ansible_user: root
+        user_home: /home
+        hostname: fixture.invalid
+        ipaddr_ext: 192.0.2.10
+        admin_email: operator@example.invalid
+        powertools: ol10_codeready_builder
+        site_release_version: 4.3.0-dev
+        slurm_ver: 26.05.5
+        slurm_sha1: f094946597083938ba8dade5dbb163f8087a7d67
+        slurm_cores: 2
+        slurm_user_shell: /sbin/nologin
+        slurm_user_create_home: false
+        self_signed: "yes"
+        # The options a site uses when the pages run as Apache's own account and the sources are already there.
+        www_user: apache
+        lims_php_pool_user: apache
+        lims_sources_in_place: true
+        www_uslims3_data_mode: "2775"
+        grants_db_pass: fixture-grants
+        class_dir: class
+        class_dir_p: /srv/www/htdocs/common/class/
+        submit_dir: /srv/www/htdocs/uslims3/uslims3_data/
+        us3_db_pass: fixture-us3
+        admins_db_pass: fixture-admin
+        gbl_db_pass: fixture-gfac
+        us3php_db_pass: fixture-php
+        limsadmin_db_pass: fixture-limsadmin
+verifier:
+  name: ansible
+scenario:
+  name: services
+  test_sequence:
+    - syntax
+    - prepare
+    - converge
+    - idempotence
+    - verify

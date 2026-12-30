@@ -15,15 +15,9 @@
     quiet: true
   vars:
     value: "{{ lookup('ansible.builtin.vars', item, default='') }}"
-  loop:
-    - us3_db_pass
-    - root_db_pass
-    - admins_db_pass
-    - gbl_db_pass
-    - us3php_db_pass
-    - limsadmin_db_pass
-    - postfix_relay_smtp_user
-    - postfix_relay_smtp_password
+    database: [us3_db_pass, root_db_pass, admins_db_pass, gbl_db_pass, us3php_db_pass, limsadmin_db_pass]
+    relay: [postfix_relay_smtp_user, postfix_relay_smtp_password]
+  loop: "{{ database + (relay if postfix_relay_enabled | default(true) | bool and postfix_relay_login | default(true) | bool else []) }}"
 
 - name: Validate deployment choices against the server profile
   ansible.builtin.assert:

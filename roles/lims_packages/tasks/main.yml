@@ -1,0 +1,21 @@
+---
+- name: Validate the selected artifacts
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Reserve this guest against concurrent installation and conversion
+  ansible.builtin.command:
+    argv: [mkdir, -m, "0700", /run/lims-install.lock]
+  changed_when: false
+
+- name: Install the verified selection under one reservation
+  block:
+    - name: Verify all inputs before installation
+      ansible.builtin.import_tasks: verify-inputs.yml
+
+    - name: Install the selected artifacts
+      ansible.builtin.import_tasks: install.yml
+  always:
+    - name: Release the package installation reservation
+      ansible.builtin.command:
+        argv: [rmdir, /run/lims-install.lock]
+      changed_when: false

@@ -13,16 +13,15 @@
     group: "{{ www_user }}"
     mode: "0750"
 
-## 2750, not group-writable: overlays are PHP the us3 daemons include, so a
-## web-writable directory would let the web tier replace them. The setgid
-## bit gives new overlays the web group without every writer having to set
-## it explicitly.
+# Match dbutils, which uses the primary group of the PHP-FPM account
+# (us3), even when the pool runs with a different effective group.
+# The setgid directory preserves that group for new overlays.
 - name: Create the dbinst instance overlay directory
   ansible.builtin.file:
     path: "{{ dbinst_config_root }}/instances"
     state: directory
     owner: us3
-    group: "{{ www_user }}"
+    group: us3
     mode: "2750"
 
 ## enable_GMP/enable_PAM ship

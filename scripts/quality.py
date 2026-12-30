@@ -5,7 +5,7 @@ import sys
 
 import yaml
 
-PLAYS = ["site.yml", "install-lims-server-playbook.yml", "build-mpich-playbook.yml"]
+PLAYS = ["site.yml", "convert.yml", "install-lims-server-playbook.yml", "build-mpich-playbook.yml"]
 
 
 def references(node):

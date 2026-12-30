@@ -1,0 +1,5 @@
+---
+# Branch, tag or commit of ehb54/rasmol
+lims_rasmol_version: somo-modernize
+# Processor types to install on, e.g. [x86_64]; empty installs everywhere. The repository only ships an x86_64 program.
+lims_rasmol_architectures: []

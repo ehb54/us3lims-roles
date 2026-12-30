@@ -15,3 +15,9 @@ us3_gcc_toolset_modulefile: "{{ ansible_facts['os_family'] in ['RedHat', 'Rocky'
 # load every Qt library from /opt/qt-<qt_version>/lib: the OS-upgrade converge (lims_os_upgrade,
 # ultrascan-tickets#1314) and upgrade-qt-playbook.yml's in_place=1 (ultrascan-tickets#1463)
 us3_rebuild_in_place: "{{ lims_os_upgrade | default(false) | bool }}"
+
+# true: the caller has put the ultrascan3 source in place, e.g. from a frozen release; git fetches nothing
+us3_source_in_place: false
+
+# Processor types US-SOMO is built on; empty builds it on every one. It has no aarch64 platform definition.
+us3_somo_architectures: []

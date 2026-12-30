@@ -1,0 +1,131 @@
+---
+# sudo drops SSH_CONNECTION, so read it as the login user
+- name: Read the management connection
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env, network]
+  become: false
+
+- name: Require different zones and interfaces that exist on this server
+  ansible.builtin.assert:
+    that:
+      - lims_firewall_zones | map(attribute='zone') | unique | length == lims_firewall_zones | length
+      - lims_firewall_zones | map(attribute='interface') | unique | length == lims_firewall_zones | length
+      - lims_firewall_zones | map(attribute='interface') | difference(ansible_facts.interfaces) | length == 0
+    fail_msg: Give each entry of lims_firewall_zones its own zone and an interface of this server.
+
+- name: Refuse rules that would cut the connection Ansible uses
+  ansible.builtin.assert:
+    that: >-
+      lims_firewall_ssh[2] not in lims_firewall_addresses or
+      (lims_firewall_ssh[3] == '22' and 'ssh' in item.services) or
+      lims_firewall_ssh[3] ~ '/tcp' in item.ports
+    fail_msg: "Ansible connects through {{ item.interface }}, and zone {{ item.zone }} would not allow SSH."
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    label: "{{ item.zone }}"
+  vars:
+    # client address, client port, server address, server port
+    lims_firewall_ssh: "{{ (ansible_facts.env.SSH_CONNECTION | default('- - - -')).split() }}"
+    lims_firewall_interface: "{{ ansible_facts[item.interface | replace('-', '_')] }}"
+    lims_firewall_addresses: >-
+      {{ ([lims_firewall_interface.ipv4 | default({})] + lims_firewall_interface.ipv4_secondaries | default([])
+          + lims_firewall_interface.ipv6 | default([])) | map(attribute='address', default='') | list }}
+
+- name: Start firewalld at boot
+  ansible.builtin.service:
+    name: firewalld
+    enabled: true
+
+- name: Create missing zones
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: present
+    permanent: true
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    label: "{{ item.zone }}"
+  register: lims_firewall_new_zones
+
+# Not a handler: a new zone can be used only after a reload.
+- name: Load new zones # noqa: no-handler
+  ansible.builtin.command:
+    argv: [firewall-cmd, --reload]
+  when: lims_firewall_new_zones is changed
+  changed_when: true
+
+- name: Allow the listed services
+  ansible.posix.firewalld:
+    zone: "{{ item.0.zone }}"
+    service: "{{ item.1 }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ lims_firewall_zones | subelements('services') }}"
+  loop_control:
+    label: "{{ item.0.zone }} {{ item.1 }}"
+
+- name: Allow the listed ports
+  ansible.posix.firewalld:
+    zone: "{{ item.0.zone }}"
+    port: "{{ item.1 }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ lims_firewall_zones | subelements('ports') }}"
+  loop_control:
+    label: "{{ item.0.zone }} {{ item.1 }}"
+
+- name: Move the interfaces to their zones
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    interface: "{{ item.interface }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    label: "{{ item.zone }} {{ item.interface }}"
+
+# At boot NetworkManager puts an interface whose profile names no zone in the default zone, whatever firewalld recorded.
+- name: Find the NetworkManager profiles of the interfaces
+  ansible.builtin.command:
+    argv: [nmcli, -g, GENERAL.CON-UUID, device, show, "{{ item.interface }}"]
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    label: "{{ item.interface }}"
+  register: lims_firewall_profiles
+  changed_when: false
+  failed_when: false
+
+- name: Read the zones the profiles name
+  ansible.builtin.command:
+    argv: [nmcli, -g, connection.zone, connection, show, "{{ item.stdout | trim }}"]
+  loop: "{{ lims_firewall_profiles.results }}"
+  loop_control:
+    label: "{{ item.item.interface }}"
+  register: lims_firewall_profile_zones
+  changed_when: false
+  when: item.rc == 0 and item.stdout | trim | length > 0
+
+- name: Name the zones in the profiles, so they hold after a restart
+  ansible.builtin.command:
+    argv: [nmcli, connection, modify, "{{ item.item.stdout | trim }}", connection.zone, "{{ item.item.item.zone }}"]
+  loop: "{{ lims_firewall_profile_zones.results }}"
+  loop_control:
+    label: "{{ item.item.item.zone }} {{ item.item.item.interface }}"
+  changed_when: true
+  when: item is not skipped and item.stdout | trim != item.item.item.zone
+
+- name: Read the rules of the zones
+  ansible.posix.firewalld_info:
+    zones: "{{ lims_firewall_zones | map(attribute='zone') | list }}"
+  register: lims_firewall_info
+
+- name: Remove everything else from the zones
+  ansible.builtin.include_tasks: remove-unlisted.yml
+  loop: "{{ lims_firewall_zones }}"
+  loop_control:
+    loop_var: lims_firewall_zone
+    label: "{{ lims_firewall_zone.zone }}"
+  vars:
+    lims_firewall_current: "{{ lims_firewall_info.firewalld_info.zones[lims_firewall_zone.zone] }}"

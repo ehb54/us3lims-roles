@@ -14,6 +14,13 @@ mariadb_charset_cnf: "/etc/my.cnf.d/server-charset.cnf"
 
 server_name: "{{ hostname }}"
 
+# Desktop clients connect to a production server directly. Use 127.0.0.1 for a local-only database.
+lims_database_bind_address: "0.0.0.0"
+# Set false when the site issues and installs its own certificates.
+lims_database_tls_install: true
+# By default a changed setting waits for the next planned restart.
+lims_database_restart_on_change: false
+
 sql_ssl_ca: "/etc/my.cnf.d/ssl/ca-cert.pem"
 sql_ssl_cert: "/etc/my.cnf.d/ssl/server-cert.pem"
 sql_ssl_key: "/etc/my.cnf.d/ssl/server-key.pem"

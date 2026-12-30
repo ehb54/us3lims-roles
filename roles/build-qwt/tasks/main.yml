@@ -22,8 +22,22 @@
         mode: "0644"
         url: https://downloads.sourceforge.net/project/qwt/qwt/{{ qwt_version }}/qwt-{{ qwt_version }}.tar.bz2
         dest: /opt/qwt-{{ qwt_version }}.tar.bz2
+        checksum: "{{ ('sha256:' ~ qwt_sha256) if qwt_sha256 else omit }}"
 
       when: not qwt_src_details.stat.exists
+
+    - name: Hash the Qwt source archive
+      ansible.builtin.stat:
+        path: /opt/qwt-{{ qwt_version }}.tar.bz2
+        checksum_algorithm: sha256
+      register: qwt_src_hash
+      when: qwt_sha256 | length > 0
+
+    - name: Refuse a Qwt source that differs from its checksum
+      ansible.builtin.assert:
+        that: qwt_src_hash.stat.checksum == qwt_sha256
+        fail_msg: /opt/qwt-{{ qwt_version }}.tar.bz2 differs from qwt_sha256.
+      when: qwt_sha256 | length > 0
 
     - name: Remove old qwt if qt_force_rebuild is defined
       ansible.builtin.file:

@@ -1,0 +1,3 @@
+---
+# Expected fingerprint of Fedora's EPEL signing key; a different key is refused. Empty does not check it.
+lims_repo_epel_key_fingerprint: ""

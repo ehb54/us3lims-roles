@@ -14,3 +14,10 @@ lims_maintenance_jobs:
   - dispatch_heartbeat_check
   - uslims_daily_backup
   - uslims_daily_rsync
+# dbutils reads MariaDB root's password from DBPW. It arrives on standard input: Ansible puts
+# environment values on the remote command line, which sudo logs.
+lims_maintenance_password_argv:
+  - /bin/sh
+  - -c
+  - 'IFS= read -r DBPW; export DBPW; exec "$@" </dev/null'
+  - dbutils

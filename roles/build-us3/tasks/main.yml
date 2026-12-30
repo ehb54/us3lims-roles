@@ -126,17 +126,8 @@
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
-- name: Create us-gui modulefiles directory
-  ansible.builtin.file:
-    path: /etc/modulefiles/ultrascan/
-    mode: "0755"
-    state: directory
-
-- name: Copy over template files for ultrascan/gui modulefiles
-  ansible.builtin.template:
-    src: gui.j2
-    dest: /etc/modulefiles/ultrascan/gui
-    mode: "0644"
+- name: Install the runtime module
+  ansible.builtin.import_tasks: runtime.yml
 
 - name: Copy over template files for ultrascan/gui-build modulefiles for Debian
   ansible.builtin.template:
@@ -223,6 +214,7 @@
         dest: "/opt/ultrascan3"
         update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
         umask: "0022"
+      when: not us3_source_in_place | bool
 
     - name: Revert /opt to standard ownership
       ansible.builtin.file:
@@ -289,7 +281,9 @@
   register: us_somo_installed_details
 
 - name: Install, configure and compile us_somo
-  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+  when:
+    - not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
+    - us3_somo_architectures | length == 0 or ansible_facts['architecture'] in us3_somo_architectures
   become: false
   block:
     - name: Clean up build_somo.stdout, .stderr
@@ -374,16 +368,17 @@
     - name: Stop on makesomo.sh build errors
       ansible.builtin.include_tasks: makesomo-check.yml
 
-    - name: Make convenience us.sh, us_somo.sh us_env.sh
-      ansible.builtin.template:
-        src: "{{ item }}.j2"
-        dest: /opt/ultrascan3/bin/{{ item }}
-        mode: "0755"
-      with_items:
-        - us.sh
-        - us_somo.sh
-        - us_env.sh
-
+- name: Make convenience us.sh, us_somo.sh us_env.sh
+  become: false
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /opt/ultrascan3/bin/{{ item }}
+    mode: "0755"
+  loop: >-
+    {{ ['us.sh', 'us_env.sh']
+    if us3_somo_architectures | length > 0 and ansible_facts['architecture'] not in us3_somo_architectures
+    else ['us.sh', 'us_somo.sh', 'us_env.sh'] }}
+  when: not us_somo_installed_details.stat.exists or qt_force_rebuild is defined or us3_os_upgrade_rebuild | bool
 
 - name: In-place rebuild, give /opt/ultrascan3/bin its own owner and group back # noqa: risky-file-permissions
   ansible.builtin.file:
@@ -515,20 +510,6 @@
     src: "/opt/ultrascan3/us_somo/somo/doc"
     dest: "/opt/ultrascan3/somo/doc"
     state: link
-
-- name: Copy zz-us3.sh to /etc/profile.d
-  ansible.builtin.copy:
-    src: zz-us3.sh
-    dest: /etc/profile.d/zz-us3.sh
-    owner: root
-    group: root
-    mode: "0644"
-
-# replaced by zz-us3.sh, which runs after Lmod default-module scripts (ultrascan-tickets#1199)
-- name: Remove the old /etc/profile.d/us3.sh
-  ansible.builtin.file:
-    path: /etc/profile.d/us3.sh
-    state: absent
 
 - name: Check if rasmol already installed, using /opt/ultrascan3/bin/rasmol
   ansible.builtin.stat:

@@ -1,0 +1,40 @@
+---
+# The server play already holds the host reservation. Only Slurm is supplied
+# here, while the application and toolkit continue to build from source.
+- name: Validate the staged OL10 Slurm selection
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'OracleLinux' and ansible_facts.distribution_major_version | int == 10
+      - ansible_facts.architecture == 'x86_64'
+      - lims_install_method | default('source') == 'source'
+      - lims_packages_root is match('^/[A-Za-z0-9_/-]+$')
+      - lims_packages_artifacts | type_debug == 'list'
+      - lims_packages_artifacts | map(attribute='name') | unique | length == lims_packages_artifacts | length
+      - lims_packages_artifacts | map(attribute='path') | unique | length == lims_packages_artifacts | length
+      - "['slurm', 'slurm-slurmctld', 'slurm-slurmd'] | difference(lims_packages_artifacts | map(attribute='name')) | length == 0"
+    quiet: true
+
+- name: Require only Slurm RPMs in the selected directory
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^slurm(-[A-Za-z0-9_+.-]+)?$')
+      - item.kind == 'rpm'
+      - item.path is match('^[A-Za-z0-9_][A-Za-z0-9_.+-]*[.]rpm$')
+      - item.sha256 is string and item.sha256 is match('^[0-9a-f]{64}$')
+    quiet: true
+  loop: "{{ lims_packages_artifacts }}"
+
+- name: Verify staged Slurm files against digests and guest trust
+  ansible.builtin.import_tasks: verify-inputs.yml
+
+- name: Match each package to the selected Slurm release
+  ansible.builtin.assert:
+    that:
+      - item.stdout is match('^' ~ (item.item.name | regex_escape) ~ '-' ~ (slurm_ver | regex_escape) ~ '-[^-]+[.]x86_64$')
+    quiet: true
+  loop: "{{ lims_packages_headers.results }}"
+  loop_control:
+    label: "{{ item.stdout }}"
+
+- name: Install the verified Slurm set without a source fallback
+  ansible.builtin.import_tasks: install.yml

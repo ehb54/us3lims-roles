@@ -20,4 +20,13 @@
     tasks_from: main
   # Oracle Linux 10+ uses Oracle's EPEL mirror (oracle-epel-release-elN, see the play's pre_tasks):
   # Fedora's EPEL 10 is built against a newer RHEL minor than the OL base
-  when: not (ansible_facts['distribution'] == 'OracleLinux' and (ansible_facts['distribution_major_version'] | int) >= 10)
+  when:
+    - not (ansible_facts['distribution'] == 'OracleLinux' and (ansible_facts['distribution_major_version'] | int) >= 10)
+    - lims_repo_epel_key_fingerprint | length == 0
+
+# geerlingguy.repo-epel cannot check the key it imports
+- name: Install EPEL with a checked signing key
+  ansible.builtin.include_tasks: epel.yml
+  when:
+    - not (ansible_facts['distribution'] == 'OracleLinux' and (ansible_facts['distribution_major_version'] | int) >= 10)
+    - lims_repo_epel_key_fingerprint | length > 0

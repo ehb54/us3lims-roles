@@ -1,0 +1,68 @@
+---
+## A certificate already on the server is kept unless ssl_self_overwrite is set.
+- name: Create or keep the self-signed certificate
+  block:
+    - name: Look for the self-signed certificate and key
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ ssl_self_cert_path }}"
+        - "{{ ssl_self_key_path }}"
+      register: ssl_self_found
+
+    - name: Decide whether to issue the self-signed certificate
+      ansible.builtin.set_fact:
+        ssl_self_issue: >-
+          {{ ssl_self_overwrite | bool
+             or ssl_self_found.results | map(attribute='stat.exists') is not all }}
+
+    - name: Generate the self-signed private key
+      community.crypto.openssl_privatekey:
+        path: "{{ ssl_self_key_path }}"
+        backup: true
+      notify: restart apache
+      when: ssl_self_issue | bool
+
+    - name: Generate the self-signed csr
+      community.crypto.openssl_csr:
+        path: "{{ ssl_self_csr_path }}"
+        privatekey_path: "{{ ssl_self_key_path }}"
+        common_name: "{{ server_name }}"
+        subject_alt_name:
+          - "DNS:{{ server_name }}"
+        use_common_name_for_san: false
+        extended_key_usage:
+          - serverAuth
+        backup: true
+      when: ssl_self_issue | bool
+
+    - name: Generate self signed ssl
+      community.crypto.x509_certificate:
+        provider: selfsigned
+        path: "{{ ssl_self_cert_path }}"
+        privatekey_path: "{{ ssl_self_key_path }}"
+        csr_path: "{{ ssl_self_csr_path }}"
+        backup: true
+      notify: restart apache
+      when: ssl_self_issue | bool
+
+    - name: Read the certificate that was kept
+      community.crypto.x509_certificate_info:
+        path: "{{ ssl_self_cert_path }}"
+      register: ssl_self_kept
+      when: not (ssl_self_issue | bool)
+
+    - name: Warn that the kept certificate is for another name
+      ansible.builtin.debug:
+        msg: >-
+          WARNING LIMS-SSL-001: {{ ssl_self_cert_path }} does not name {{ server_name }}.
+          Set ssl_self_overwrite to true once to replace it; browsers will ask users to trust the new one.
+      when:
+        - not (ssl_self_issue | bool)
+        - "'DNS:' ~ server_name not in (ssl_self_kept.subject_alt_name | default([], true))"
+  rescue:
+    - name: Report which certificate step failed
+      ansible.builtin.fail:
+        msg: >-
+          ERROR LIMS-SSL-002: the self-signed certificate step "{{ ansible_failed_task.name }}" failed:
+          {{ ansible_failed_result.msg | default('see the task output above') }}

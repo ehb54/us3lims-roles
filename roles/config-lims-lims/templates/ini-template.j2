@@ -23,3 +23,9 @@
 [limsadmin]
   user = '{{ limsadmin_db_user }}'
   password = '{{ limsadmin_db_pass }}'
+{% if grants_db_pass is defined %}
+
+[grants]
+  user = '{{ grants_db_user }}'
+  password = '{{ grants_db_pass }}'
+{% endif %}

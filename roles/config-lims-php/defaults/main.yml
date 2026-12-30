@@ -1,3 +1,9 @@
 ---
 # PECL imagick version; keep in step with lims_php_pecl in upgrade-lims-php
 lims_php_imagick_version: "3.8.1"
+# With a sha256, exactly this version is built from the checked archive; empty lets PECL download it.
+lims_php_imagick_sha256: ""
+lims_php_extra_packages: []
+# The account that runs the LIMS pool and owns its socket and logs.
+lims_php_pool_user: us3
+lims_php_pool_error_log: /var/log/php-fpm/www-error.log

@@ -1,5 +1,6 @@
 ---
 - name: Install apache
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name:
       - httpd
@@ -16,7 +17,7 @@
   ansible.builtin.file:
     mode: "0755"
     path: "{{ www_base }}"
-    owner: us3
+    owner: "{{ lims_apache_web_root_owner }}"
     group: "{{ www_user }}"
     state: directory
 
@@ -55,25 +56,12 @@
   ansible.builtin.dnf:
     name: python3-cryptography
     state: present
-  when: self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
 
-- name: Generate the self-signed private key
-  community.crypto.openssl_privatekey:
-    path: "{{ ssl_self_key_path }}"
-  when: self_signed == 'yes'
-
-- name: Generate the self-signed csr
-  community.crypto.openssl_csr:
-    path: "{{ ssl_self_csr_path }}"
-    privatekey_path: "{{ ssl_self_key_path }}"
-  when: self_signed == 'yes'
-
-- name: Generate self signed ssl
-  community.crypto.x509_certificate:
-    provider: selfsigned
-    path: "{{ ssl_self_cert_path }}"
-    privatekey_path: "{{ ssl_self_key_path }}"
-    csr_path: "{{ ssl_self_csr_path }}"
+- name: Create or keep the self-signed certificate
+  ansible.builtin.include_tasks: self_signed.yml
   when: self_signed == 'yes'
 
 - name: Configure base apache2 config from template
@@ -82,6 +70,16 @@
     src: httpd.conf.j2
     dest: /etc/httpd/conf/httpd.conf
     backup: true
+  notify: "{{ ['restart apache'] if lims_apache_checked_restart | bool else [] }}"
+
+- name: Replace the packaged TLS configuration with its global settings only
+  ansible.builtin.template:
+    mode: "0644"
+    src: ssl.conf.j2
+    dest: /etc/httpd/conf.d/ssl.conf
+    backup: true
+  notify: restart apache
+  when: lims_apache_replace_ssl_conf | bool
 
 - name: Configure virtual host for redirect
   ansible.builtin.template:

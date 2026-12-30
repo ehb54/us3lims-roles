@@ -17,6 +17,7 @@ lims_modules_init: ""
 lims_mpi_environment: |
   source {{ lims_modules_init_path | quote }}
   module purge
+  {{ 'module use /etc/modulefiles /usr/share/modulefiles' if lims_hostnative | default(false) | bool else '' }}
   module load {{ lims_selected_mpi.mpi_module | quote }} {{ lims_selected_mpi.analysis_module | quote }}
 ## MPICH only: launch every rank through Slurm so it stays inside the job's allocation.
 ## Starts with a newline, so it begins on a line of its own after lims_mpi_environment.

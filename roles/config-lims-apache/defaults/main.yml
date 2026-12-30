@@ -1,5 +1,12 @@
 apache_user: us3
 apache_group: "{{ www_user }}"
+lims_apache_web_root_owner: us3
+# Replace the packaged ssl.conf, whose default host uses the packaged certificate, with its global settings.
+lims_apache_replace_ssl_conf: false
+# Send HTTPS requests for any other host name to server_name.
+lims_apache_canonical_redirect: false
+# Check the configuration before a restart, and also restart when only the base configuration changed.
+lims_apache_checked_restart: false
 www_base: "/srv/www/htdocs"
 www_uslims: "{{ www_base }}/uslims3"
 www_common: "{{ www_base }}/common"
@@ -9,6 +16,8 @@ ssl_self_base_path: "/etc/httpd/ssl"
 ssl_self_key_path: "{{ ssl_self_base_path }}/self-priv.key"
 ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key"
 ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key"
+# An existing certificate is left alone. true replaces one that does not match the role settings, keeping a backup.
+ssl_self_overwrite: false
 server_admin: "{{ admin_email }}"
 server_name: "{{ hostname }}"
 self_signed: "{{ lims_server_self_signed | default('no') }}"

@@ -6,7 +6,9 @@
     name:
       - chrony
     state: present
-  when: ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['os_family'] == "RedHat" or ansible_facts['os_family'] == "Rocky"
 
 - name: Install chrony (ntp)  Debain
   ansible.builtin.apt:
@@ -15,8 +17,46 @@
     state: present
   when: ansible_facts['os_family'] == "Debian"
 
+- name: Set the time zone
+  community.general.timezone:
+    name: "{{ install_chrony_time_zone }}"
+  when: install_chrony_time_zone | length > 0
+  notify: Restart cron after time zone change
+
+- name: Use only the chosen NTP servers
+  when: install_chrony_ntp_servers | length > 0
+  block:
+    - name: Write the chrony configuration
+      ansible.builtin.template:
+        src: chrony.conf.j2
+        dest: "{{ '/etc/chrony/chrony.conf' if ansible_facts['os_family'] == 'Debian' else '/etc/chrony.conf' }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Restart chronyd
+
+    - name: Ignore NTP servers offered by DHCP
+      ansible.builtin.lineinfile:
+        path: /etc/sysconfig/network
+        regexp: '^PEERNTP='
+        line: PEERNTP=no
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: ansible_facts['os_family'] == 'RedHat'
+      notify: Restart chronyd
+
 - name: Enable chronyd
   ansible.builtin.service:
     name: chronyd
     enabled: true
     state: started
+
+# A separate file because flush_handlers ignores conditions
+- name: Synchronize with the chosen NTP servers
+  ansible.builtin.include_tasks: synchronize.yml
+  when:
+    - install_chrony_ntp_servers | length > 0
+    - install_chrony_sync_wait_seconds | int > 0

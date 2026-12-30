@@ -1,0 +1,54 @@
+---
+# The module tries the local socket before the supplied password on a new server.
+# Explicit rotation remains separate so ordinary runs never need the old password.
+- name: Initialize the local MariaDB administrator
+  ansible.mysql.mysql_user:
+    name: root
+    host: localhost
+    password: "{{ root_db_pass }}"
+    config_file: ""
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+    check_implicit_admin: true
+    state: present
+  no_log: true
+  when: root_old_db_pass is not defined
+
+- name: Change root database password
+  no_log: true
+  ansible.mysql.mysql_user:
+    name: "root"
+    host: "{{ item }}"
+    append_privs: true
+    password: "{{ root_db_pass }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_old_db_pass }}"
+    config_file: ""
+  with_items:
+    - "{{ hostname }}"
+    - 127.0.0.1
+    - ::1
+    - localhost
+  when: root_old_db_pass is defined
+
+- name: Remove anon user
+  no_log: true
+  ansible.mysql.mysql_user:
+    name: ""
+    host_all: true
+    state: absent
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+
+## mysql_install_db (MariaDB 10.3) leaves root@127.0.0.1, root@::1 and root@<hostname> with no
+## password; the tasks above set only root@localhost's unless root_old_db_pass is given
+## (ultrascan-tickets#1294). Nothing to do on MariaDB 10.4+.
+- name: Drop the root accounts that have no password
+  ansible.builtin.include_role:
+    name: secure-mariadb-root
+  vars:
+    mariadb_root_mode: apply
+    mariadb_root_login_password: "{{ root_db_pass }}"

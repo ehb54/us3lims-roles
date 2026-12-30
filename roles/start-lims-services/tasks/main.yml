@@ -60,7 +60,8 @@
           [ -n "$t" ] && echo $((boot + t / hz))
       done | sort -n | head -1
     )
-    newest=$(stat -c %Z {{ user_home }}/us3/lims/.us3lims.ini /etc/php.d/*mysql*.ini 2>/dev/null | sort -n | tail -1)
+    lims={{ user_home | quote }}/us3/lims
+    newest=$(stat -c %Z "$lims/.us3lims.ini" "$lims/bin/listen-config.php" /etc/php.d/*mysql*.ini 2>/dev/null | sort -n | tail -1)
     [ -n "$started" ] && [ -n "$newest" ] && [ "$newest" -ge "$started" ] && echo stale || true
   register: lims_listen_stale
   changed_when: false
@@ -114,8 +115,58 @@
     lims_services_status.stdout_lines | select('match', '^\S+\s+\d+\s+running$') | list | length
     > lims_services_before.stdout_lines | select('match', '^\S+\s+\d+\s+running$') | list | length
 
-- name: Check that the four gridctl daemons run
+- name: Count installed instance directories after provisioning
+  ansible.builtin.find:
+    paths: "{{ www_uslims | default((www_base | default('/srv/www/htdocs')) ~ '/uslims3') }}"
+    patterns: "uslims3_*"
+    excludes: [uslims3_newlims, uslims3_data]
+    file_type: any
+  register: lims_installed_docroots
+
+# On an empty 4.3 server submitctl and esign exit until the first tenant
+# provides the autoflow tables. A partial import must never look empty.
+- name: Check for tenant schemas and metadata when Demo was deliberately omitted
+  ansible.mysql.mysql_query:
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    login_user: root
+    login_password: "{{ root_db_pass }}"
+    config_file: ""
+    query: >-
+      SELECT (SELECT COUNT(*) FROM newus3.metadata) AS registrations,
+             COUNT(CASE WHEN LEFT(schema_name, 8) = 'uslims3_' AND schema_name <> 'uslims3_global' THEN 1 END) AS tenants,
+             COUNT(CASE WHEN schema_name IN ('newus3','gfac','uslims3_global') THEN 1 END) AS core
+      FROM information_schema.schemata
+  no_log: true
+  register: lims_tenant_inventory
+  changed_when: false
+  check_mode: false
+  when:
+    - not lims_pre_430 | default(true) | bool
+    - not lims_install_demo | default(true) | bool
+    - lims_export is not defined
+    - lims_installed_docroots.matched == 0
+    - not lims_installed_docroots.skipped_paths | default({})
+
+- name: Identify a provisioned server awaiting its first tenant
+  ansible.builtin.set_fact:
+    lims_awaiting_tenant: >-
+      {{ lims_tenant_inventory is not skipped and
+         lims_tenant_inventory.query_result[0][0].core | int == 3 and
+         lims_tenant_inventory.query_result[0][0].registrations | int == 0 and
+         lims_tenant_inventory.query_result[0][0].tenants | int == 0 }}
+
+- name: Require the gridctl services appropriate to the installed instances
   ansible.builtin.assert:
-    that: lims_services_status.stdout_lines | select('match', '^\S+\s+\d+\s+running$') | list | length == 4
-    fail_msg: "Not every gridctl daemon is running: {{ lims_services_status.stdout_lines | join(' / ') }}"
+    that: required_services | difference(running_services) | length == 0
+    fail_msg: "Missing gridctl services {{ required_services | difference(running_services) }}"
     quiet: true
+  vars:
+    required_services: "{{ ['listen', 'manage'] if lims_awaiting_tenant | bool else ['listen', 'manage', 'submit', 'esign'] }}"
+    running_services: >-
+      {{ lims_services_status.stdout_lines | select('match', '^\S+\s+\d+\s+running$')
+         | map('regex_replace', '\s.*$', '') | list }}
+
+- name: Report a server that cannot yet process tenant jobs
+  ansible.builtin.debug:
+    msg: No tenant is installed. Provision a tenant and rerun maintenance to verify submit and esign before use.
+  when: lims_awaiting_tenant | bool

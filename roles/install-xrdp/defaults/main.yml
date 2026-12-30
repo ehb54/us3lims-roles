@@ -1,0 +1,10 @@
+---
+# Address of the session manager, which only the local xrdp service uses.
+install_xrdp_sesman_address: 0.0.0.0
+
+# Address that accepts Remote Desktop connections on port 3389, such as 127.0.0.1 for use
+# through an SSH tunnel. Empty leaves xrdp.ini alone, which listens on every address.
+install_xrdp_address: ""
+
+# false leaves the firewall alone; an existing rule for port 3389 is not removed.
+install_xrdp_open_firewall: true

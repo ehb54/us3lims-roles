@@ -3,6 +3,8 @@
 # Component defaults still apply when those roles run independently.
 
 # Release and toolchain
+lims_install_method: source
+lims_install_demo: true
 site_release: "release-2026-Q2"
 site_release_version: "{{ '4.1.0' if site_release == 'release-2026-Q2' else '' }}"
 

@@ -1,15 +1,28 @@
 ---
 # tasks file for authentication messages
 
+# EL8 installs this with polkit; without it polkit ignores .pkla files
+- name: Install polkit support for .pkla files on EL10
+  ansible.builtin.dnf:
+    name: polkit-pkla-compat
+    state: present
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['distribution_major_version'] | int >= 10
+
+- name: Create the policy directory
+  ansible.builtin.file:
+    path: "{{ authentication_messages_directory }}"
+    state: directory
+    mode: u=rwx,g=rx,o=rx
+    owner: root
+    group: root
+
 - name: Copy files to
   ansible.builtin.copy:
     src: "{{ item }}"
-    dest: /etc/polkit-1/localauthority/50-local.d/{{ item }}
+    dest: "{{ authentication_messages_directory }}/{{ item }}"
     mode: u=rw,g=r,o=r
     owner: root
     group: root
-  loop:
-    - 50-wifiscans.pkla
-    - 51-sys-repos.pkla
-    - 52-color-device.pkla
-    - 53-pc_sc_daemon.pkla
+  loop: "{{ authentication_messages_files }}"

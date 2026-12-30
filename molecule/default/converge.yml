@@ -35,10 +35,21 @@
         name: config-lims-dbinst-base
       when: not lims_pre_430 | bool
 
+    - name: Write the LIMS credential file
+      ansible.builtin.include_role:
+        name: config-lims-lims
+      vars:
+        NO_LIMS: true
+
     - name: Recover an interrupted schedule
       ansible.builtin.include_role:
         name: lims_maintenance
         tasks_from: recover.yml
+
+    - name: Secure the database administrator
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: administrator.yml
 
     - name: Provision accounts, schemas and grants
       ansible.builtin.include_role:

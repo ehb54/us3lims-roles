@@ -34,8 +34,8 @@
   when: ansible_facts['os_family'] == "Debian"
 
 - name: Set mpich as default mpi module
-  ansible.builtin.copy:
-    src: mpidotversion
+  ansible.builtin.template:
+    src: mpidotversion.j2
     dest: /usr/share/modulefiles/mpi/.version
     mode: "0644"
 
@@ -46,17 +46,8 @@
     state: link
   when: ansible_facts['os_family'] == "Debian"
 
-- name: Create us-mpi modulefiles directory
-  ansible.builtin.file:
-    path: /etc/modulefiles/ultrascan/
-    mode: "0755"
-    state: directory
-
-- name: Copy over template files for ultrascan/mpi modulefiles
-  ansible.builtin.template:
-    src: mpi.j2
-    dest: /etc/modulefiles/ultrascan/mpi
-    mode: "0644"
+- name: Install the runtime module
+  ansible.builtin.import_tasks: runtime.yml
 
 - name: Copy over template files for ultrascan/mpi-build modulefiles for Debian
   ansible.builtin.template:
@@ -75,6 +66,7 @@
 - name: Check for the installed MPI analysis executable
   ansible.builtin.stat:
     path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
+    checksum_algorithm: sha256
   register: us_mpi_installed_details
 
 ## ultrascan-tickets#1314: on an in-place rebuild (us3_rebuild_in_place: the OS-upgrade converge,
@@ -170,6 +162,7 @@
         version: "{{ us3_branch }}"
         dest: "{{ us3_nodb_path }}"
         update: "{{ not (us3_rebuild_in_place | bool) }}" # ultrascan-tickets#1314, #1463: an in-place rebuild leaves the checkout as it is
+      when: not us3_source_in_place | bool
 
     - name: Create the cluster installation directories
       ansible.builtin.file:
@@ -205,7 +198,7 @@
         chdir: "{{ us3_nodb_path }}"
         cmd: "{{ us3_gcc_enable }}gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr"
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool or us3_source_in_place | bool) else ['update']) + ['build', 'install'] }}"
       register: us3_make_uma_rh
       ## each step's result is read by make-uma-check.yml below, which fails the role on a failed one
       failed_when: false
@@ -217,7 +210,7 @@
         chdir: "{{ us3_nodb_path }}"
         cmd: gcc -v 2> build.gccversion && ./make-uma {{ item }} >> build.stdout 2>> build.stderr
       ## make-uma update is git pull + checkout: not on an in-place rebuild (ultrascan-tickets#1314)
-      with_items: "{{ ([] if (us3_rebuild_in_place | bool) else ['update']) + ['build', 'install'] }}"
+      with_items: "{{ ([] if (us3_rebuild_in_place | bool or us3_source_in_place | bool) else ['update']) + ['build', 'install'] }}"
       when: ansible_facts['os_family'] == "Debian"
       register: us3_make_uma_deb
       failed_when: false
@@ -262,7 +255,46 @@
     - { name: make-uma, src: "{{ 'make-uma-cmake' if (us3_build_system | default('qmake')) == 'cmake' else 'make-uma' }}", mode: "0755" }
   when: us3_nodb_details.stat.exists
 
+# Successful smoke tests leave disposable output. Reuse it only on an
+# explicit repeat with the same binary, rendered jobs, fixture and results.
+- name: Checksum the MPI fixture on the controller
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/hpcinput-localhost-uslims3_test-00001.tar.xz"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  register: us_mpi_fixture
+
+- name: Identify the current MPI smoke test inputs
+  ansible.builtin.set_fact:
+    us_mpi_test_inputs: >-
+      {{ [lookup('template', 'testmpi.sh.j2'), lookup('template', 'testslurm.sh.j2'),
+          lookup('template', 'testanalysis.sh.j2'),
+          us_mpi_fixture.stat.checksum]
+         | to_json | hash('sha256') }}
+
+- name: Read the previous successful MPI smoke test receipt
+  ansible.builtin.command:
+    argv: [cat, /etc/lims-mpi-smoke.sha256]
+  register: us_mpi_previous
+  changed_when: false
+  failed_when: false
+  when: lims_repeat_install | default(false) | bool
+
+- name: Check the previous analysis result on a repeat
+  ansible.builtin.stat:
+    path: "{{ mpi_test_path }}/analysis/output/analysis-results.tar"
+    checksum_algorithm: sha256
+  register: us_mpi_previous_result
+  when: lims_repeat_install | default(false) | bool
+
 - name: Test mpi
+  when: >-
+    not lims_repeat_install | default(false) | bool or us_mpi_os_upgrade_rebuild | bool
+    or not us_mpi_installed_details.stat.exists or us_mpi_previous.rc != 0
+    or not us_mpi_previous_result.stat.isreg | default(false)
+    or us_mpi_previous.stdout != [us_mpi_test_inputs, us_mpi_installed_details.stat.checksum,
+                                 us_mpi_previous_result.stat.checksum] | join(' ')
   become: true
   become_user: us3
   block:
@@ -348,9 +380,24 @@
     - name: Get output status from analysis test
       ansible.builtin.stat:
         path: "{{ mpi_test_path }}/analysis/output/analysis-results.tar"
+        checksum_algorithm: sha256
       register: stat_analysis_output
 
     - name: Report Test failed - us mpi analysis did not produce expected analysis_results
       ansible.builtin.fail:
         msg: Test failed - us mpi analysis did not produce expected analysis_results
       when: stat_analysis_output.stat.isreg is not defined or stat_analysis_output.stat.size == 0
+
+    - name: Identify the tested MPI executable after any rebuild
+      ansible.builtin.stat:
+        path: "{{ us3_cluster_path }}/bin/us_mpi_analysis"
+        checksum_algorithm: sha256
+      register: us_mpi_tested
+
+    - name: Record successful MPI verification
+      become: true
+      become_user: root
+      ansible.builtin.copy:
+        dest: /etc/lims-mpi-smoke.sha256
+        mode: "0600"
+        content: "{{ us_mpi_test_inputs }} {{ us_mpi_tested.stat.checksum }} {{ stat_analysis_output.stat.checksum }}\n"

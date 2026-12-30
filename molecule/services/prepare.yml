@@ -1,0 +1,47 @@
+---
+- name: Prepare a disposable server that runs systemd
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for systemd
+      ansible.builtin.command: systemctl is-system-running # noqa: command-instead-of-module
+      register: boot
+      changed_when: false
+      retries: 30
+      delay: 2
+      until: boot.stdout in ['running', 'degraded']
+      failed_when: boot.stdout not in ['running', 'degraded']
+
+    - name: Create the web account the httpd package would create
+      ansible.builtin.dnf:
+        name: httpd
+        state: present
+
+    - name: Start the database
+      ansible.builtin.service:
+        name: mariadb
+        state: started
+
+    # The front page signs in with the credentials the role writes and lists the registered instances.
+    - name: Provide the instance registry
+      ansible.builtin.command:
+        argv: [mariadb]
+        stdin: |
+          CREATE DATABASE newus3;
+          CREATE TABLE newus3.metadata (institution TEXT, dbname TEXT, location TEXT, dbhost TEXT, status TEXT);
+          INSERT INTO newus3.metadata VALUES ('Fixture Lab', 'uslims3_fixture', 'Test', '{{ hostname }}', 'completed');
+          CREATE USER 'new_us3user'@'localhost' IDENTIFIED BY '{{ us3_db_pass }}';
+          GRANT SELECT ON newus3.* TO 'new_us3user'@'localhost';
+      changed_when: true
+
+    - name: Let the web account reach the LIMS tree in the us3 home
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: us3
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /home/us3, group: apache, mode: "0710"}
+        - {path: /home/us3/lims, group: us3, mode: "0755"}
+        - {path: /home/us3/lims/etc, group: us3, mode: "0755"}

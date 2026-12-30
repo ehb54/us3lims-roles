@@ -12,7 +12,7 @@
       ansible.builtin.git:
         repo: https://github.com/pmodels/mpich.git
         dest: /usr/local/src/mpich
-        version: "{{ mpich_version }}"
+        version: "{{ mpich_commit | default(mpich_version, true) }}"
         force: true
       register: mpich_source
 
@@ -22,17 +22,29 @@
       changed_when: false
       when: not ansible_check_mode
 
+    # The recipe counts with its architecture filled in, so naming it as a setting rebuilds nothing.
     - name: Identify the requested source, compiler and build recipe
       ansible.builtin.set_fact:
         mpich_build_id: >-
           {{ [mpich_source.after, mpich_compiler.stdout,
-              lookup('ansible.builtin.file', role_path ~ '/tasks/compile.yml')]
+              lookup('ansible.builtin.file', role_path ~ '/tasks/compile.yml')
+              | regex_replace('\{\{ mpich_arch \}\}', mpich_arch)]
              | to_json | hash('sha256') }}
       when: not ansible_check_mode
 
     - name: Check whether the requested MPICH build is usable
       ansible.builtin.include_tasks: inspect.yml
       when: not ansible_check_mode
+
+    # make distclean fails on a tree configured for another release
+    - name: Remove the files of an earlier build from the source tree  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: git clean -ffdxq
+        chdir: /usr/local/src/mpich
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - mpich_packages is changed or not mpich_build_current | bool
 
     - name: Build MPICH if its inputs or installed runtime changed
       ansible.builtin.include_tasks: compile.yml
@@ -49,5 +61,5 @@
     - name: Deploy MPICH modulefile
       ansible.builtin.template:
         src: mpich-x86_64.module.j2
-        dest: /usr/share/modulefiles/mpi/mpich-x86_64
+        dest: "/usr/share/modulefiles/mpi/mpich-{{ mpich_arch }}"
         mode: "0644"

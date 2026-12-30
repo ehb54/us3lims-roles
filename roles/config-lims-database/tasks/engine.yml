@@ -1,0 +1,91 @@
+---
+# The server, its settings and its administrator. No LIMS schema, account or us3_sql checkout is needed.
+- name: Require the database administrator password and an absolute TLS directory
+  ansible.builtin.assert:
+    that:
+      - root_db_pass is defined
+      - lims_database_tls_dir is not defined or lims_database_tls_dir is abs
+
+# Limit the optional preload to package installation. Never overwrite /etc/environment.
+- name: Install MariaDB and its Python driver
+  when: lims_install_method | default('source') == 'source'
+  ansible.builtin.dnf:
+    enablerepo: "{{ powertools }}"
+    name: [mariadb-server, mariadb, python3-PyMySQL]
+    state: present
+    update_cache: true
+  environment: "{{ {'LD_PRELOAD': '/usr/lib/libproxychains4.so'} if use_proxychains | default(false) | bool else {} }}"
+
+- name: Create the MariaDB service override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/mariadb.service.d/
+    state: directory
+    mode: "0755"
+
+- name: Configure MariaDB service limits
+  ansible.builtin.template:
+    src: limits.conf.j2
+    dest: /etc/systemd/system/mariadb.service.d/limits.conf
+    mode: "0644"
+  register: mariadb_limits
+
+- name: Create the MariaDB TLS directory
+  ansible.builtin.file:
+    path: /etc/my.cnf.d/ssl
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: "0750"
+
+- name: Install the selected TLS material
+  ansible.builtin.copy:
+    src: >-
+      {{ (lims_database_tls_dir ~ '/' ~ item) if lims_database_tls_dir is defined
+         else item ~ ('-2024' if NO_LIMS | default(false) | bool else '') }}
+    dest: "/etc/my.cnf.d/ssl/{{ item }}"
+    owner: mysql
+    group: mysql
+    mode: "{{ '0600' if item == 'server-key.pem' else '0640' }}"
+  loop: [server-cert.pem, server-key.pem, ca-cert.pem]
+  no_log: true
+  diff: false
+  when: lims_database_tls_install | bool
+  register: mariadb_tls
+
+- name: Configure MariaDB
+  ansible.builtin.template:
+    src: my.cnf
+    dest: /etc/my.cnf
+    mode: "0644"
+    backup: true
+  register: mariadb_my_cnf
+
+- name: Gary's settings in mariadb-server.cnf, as one block
+  ansible.builtin.import_tasks: mariadb-server-settings.yml
+
+- name: Set the requested server character set before the first start
+  ansible.builtin.import_tasks: charset-standard.yml
+  when: lims_db_charset_standard | default(none) is not none
+
+- name: Start MariaDB with the configured limits
+  ansible.builtin.systemd_service:
+    name: mariadb
+    enabled: true
+    state: started
+    daemon_reload: "{{ mariadb_limits is changed }}"
+  register: mariadb_started
+
+- name: Restart MariaDB when its configuration changed and the caller allows it
+  ansible.builtin.systemd_service:
+    name: mariadb
+    state: restarted
+  when:
+    - lims_database_restart_on_change | bool
+    - mariadb_started is not changed
+    - >-
+      mariadb_limits is changed or mariadb_tls is changed or mariadb_my_cnf is changed
+      or mariadb_settings_legacy is changed or mariadb_settings is changed or charset_standard_cnf is changed
+      or charset_standard_removed is changed
+
+- name: Secure the local database administrator
+  ansible.builtin.import_tasks: administrator.yml

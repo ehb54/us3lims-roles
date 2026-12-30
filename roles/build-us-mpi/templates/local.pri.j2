@@ -33,7 +33,7 @@ unix {
   QMAKE_CXX   = {{ gcc_path }}/g++
   MPIPATH     = /usr/lib64/mpich
   MPILIBS     = -L$${MPIPATH}/lib -lmpi
-  INCLUDEPATH += /usr/include/mpich-x86_64
+  INCLUDEPATH += /usr/include/mpich-{{ mpich_arch }}
   QMAKESPEC   = linux-g++
 }
 

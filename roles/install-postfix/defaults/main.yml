@@ -1,2 +1,15 @@
 ---
-# defaults file for install-postfix
+# false: send no mail off this server. Postfix is not installed; an existing one keeps local delivery.
+postfix_relay_enabled: true
+
+# false: the relay needs no user name or password.
+postfix_relay_login: true
+
+# true: send only over TLS to a relay whose certificate is valid and names postfix_relay_smtp_host.
+# postfix_relay_ca_source is a CA certificate on the controller to check it with; empty uses the server's own.
+postfix_relay_verify_tls: false
+postfix_relay_ca_source: ""
+
+# More main.cf settings; they replace those of this role. For a relay with TLS from the start
+# (usually port 465): {smtp_tls_wrappermode: "yes"}. A setting removed from here stays in main.cf.
+postfix_extra_settings: {}

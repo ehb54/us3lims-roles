@@ -7,7 +7,7 @@
   loop:
     - /usr/lib64/mpich/bin/mpiexec
     - /usr/lib64/mpich/bin/mpicc
-    - /usr/include/mpich-x86_64/mpi.h
+    - /usr/include/mpich-{{ mpich_arch }}/mpi.h
     - /usr/lib64/mpich/lib/libmpi.so
   register: mpich_files
 

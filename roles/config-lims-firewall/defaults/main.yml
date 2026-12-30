@@ -1,0 +1,3 @@
+---
+# Zones to manage exactly; see README.md. Empty opens the standard LIMS services in the public zone.
+lims_firewall_zones: []

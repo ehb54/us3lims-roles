@@ -21,6 +21,25 @@
     - name: Verify the site account, platform settings and configuration preservation
       ansible.builtin.import_tasks: tasks/site.yml
 
+    - name: Read the LIMS credential file
+      ansible.builtin.slurp:
+        src: /home/us3/lims/.us3lims.ini
+      register: credentials
+      no_log: true
+
+    - name: Inspect the LIMS credential file
+      ansible.builtin.stat:
+        path: /home/us3/lims/.us3lims.ini
+      register: credential_file
+
+    - name: Verify the credential file and that no grants account is written unless one is set
+      ansible.builtin.assert:
+        that:
+          - credential_file.stat.mode == '0640'
+          - credential_file.stat.pw_name == 'us3' and credential_file.stat.gr_name == www_user
+          - "'fixture-gfac' in credentials.content | b64decode"
+          - "'[grants]' not in credentials.content | b64decode"
+
     - name: Read the restored schedule
       ansible.builtin.slurp:
         src: /etc/crontab

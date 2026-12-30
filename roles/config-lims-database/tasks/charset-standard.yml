@@ -8,6 +8,7 @@
   changed_when: false
   failed_when: sql_sets_standard.rc not in [0, 1]
   check_mode: false
+  when: lims_db_charset_standard | default(none) is none
 
 - name: Set the server's default character set and collation to the standard
   ansible.builtin.copy:
@@ -32,4 +33,5 @@
   ansible.builtin.file:
     path: "{{ mariadb_charset_cnf }}"
     state: absent
+  register: charset_standard_removed
   when: lims_db_charset_standard | default(none) is not none and not lims_db_charset_standard | bool

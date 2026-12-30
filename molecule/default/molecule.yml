@@ -57,6 +57,7 @@ provisioner:
         admins_db_pass: fixture-admin
         gbl_db_pass: fixture-gfac
         us3php_db_pass: fixture-php
+        limsadmin_db_pass: fixture-limsadmin
         mariadb_hostname_python_candidates: []
         mariadb_root_python_candidates: []
 verifier:

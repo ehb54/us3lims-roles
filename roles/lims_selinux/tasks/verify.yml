@@ -1,0 +1,29 @@
+---
+- name: Verify live SELinux enforcement
+  ansible.builtin.command: getenforce
+  register: lims_selinux_live
+  changed_when: false
+  failed_when: lims_selinux_live.stdout != 'Enforcing'
+
+- name: Verify the site policy is enabled
+  ansible.builtin.command: semodule -l
+  register: lims_selinux_active
+  changed_when: false
+  failed_when: lims_selinux_module not in lims_selinux_active.stdout_lines
+  no_log: true
+
+- name: Check for incorrect file labels after provisioning
+  ansible.builtin.command:
+    argv: [restorecon, -n, -R, -v, "{{ item }}"]
+  loop: "{{ lims_selinux_relabel_paths }}"
+  changed_when: false
+  register: lims_selinux_drift
+  failed_when: lims_selinux_drift.rc != 0 or lims_selinux_drift.stdout | trim | length > 0
+  no_log: true
+
+- name: Check the configured server services individually
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop: [httpd, php-fpm, munge, slurmctld, slurmd]
+  changed_when: false
+  when: not NO_LIMS | default(false) | bool

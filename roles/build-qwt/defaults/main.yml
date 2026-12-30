@@ -3,3 +3,5 @@
 qt_gcc_enable: >-
   {{ '' if (ansible_facts['distribution_major_version'] | int) >= 10
   else '. /opt/rh/gcc-toolset-' ~ (gcc_toolset_version | default(9)) ~ '/enable && ' }}
+# With a sha256, only that source archive is used; empty accepts any.
+qwt_sha256: ""

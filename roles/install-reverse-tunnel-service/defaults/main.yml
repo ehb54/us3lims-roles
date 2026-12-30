@@ -1,0 +1,6 @@
+---
+# The account that runs the tunnel, and its private key
+rtunnel_service_account: usadmin
+rtunnel_service_key: /home/usadmin/.ssh/id_rsa
+# ssh StrictHostKeyChecking: "yes" needs the host key in a known hosts file (rtunnel_service_ssh_extras can name one)
+rtunnel_service_host_key_check: accept-new

@@ -5,8 +5,8 @@ After=network-online.target
 StartLimitIntervalSec=0 
 
 [Service]
-User=usadmin
-ExecStart=ssh -o StrictHostKeyChecking=accept-new {{ rtunnel_service_ssh_extras }} -i /home/usadmin/.ssh/id_rsa -N -R {{ rtunnel_service_port }}:localhost:22 {{ rtunnel_user }}@{{ rtunnel_ip }}
+User={{ rtunnel_service_account }}
+ExecStart=ssh -o StrictHostKeyChecking={{ rtunnel_service_host_key_check }} {{ rtunnel_service_ssh_extras }} -i {{ rtunnel_service_key }} -N -R {{ rtunnel_service_port }}:localhost:22 {{ rtunnel_user }}@{{ rtunnel_ip }}
 Restart=always
 RestartSec=60
 

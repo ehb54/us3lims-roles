@@ -1,0 +1,3 @@
+---
+# Address, or the path of a copy already on the server
+lims_cabextract_source: https://www.cabextract.org.uk/cabextract-1.9.1.tar.gz

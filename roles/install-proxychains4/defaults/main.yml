@@ -1,0 +1,4 @@
+---
+# true: install the proxychains-ng package (EPEL) instead of copying the bundled x86_64 program.
+# Its library is not /usr/lib/libproxychains4.so, the path use_proxychains needs.
+install_proxychains4_native_package: false

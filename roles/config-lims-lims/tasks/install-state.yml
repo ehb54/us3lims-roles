@@ -24,6 +24,61 @@
     quiet: true
   when: lims_site_install | default(false) | bool
 
+- name: Check the completed installation under the server reservation
+  when: lims_repeat_install | default(false) | bool
+  block:
+    - name: Check for interrupted provisioning before repeating
+      ansible.builtin.stat:
+        path: /etc/lims-fresh-install-pending
+      register: lims_repeat_pending
+
+    - name: Require completed LIMS provisioning before repeating
+      ansible.builtin.assert:
+        that:
+          - not lims_repeat_pending.stat.exists
+          - lims_preflight_global_config.stat.isreg | default(false)
+          - uslims_upgrade_preflight_script.stat.isreg | default(false)
+          - not NO_LIMS | default(false) | bool
+          - not lims_os_upgrade | default(false) | bool
+        fail_msg: Repeat requires a completed LIMS installation. Use recovery for interrupted provisioning.
+        quiet: true
+
+    - name: Read the deployed database utilities release
+      ansible.builtin.slurp:
+        src: "{{ user_home }}/us3/lims/database/utils/VERSION"
+      register: lims_repeat_version
+
+    - name: Limit repeat runs to the installed release
+      ansible.builtin.assert:
+        that: (lims_repeat_version.content | b64decode | trim) == site_release_version
+        fail_msg: The installed database utilities release differs from the repeat request.
+        quiet: true
+
+- name: Inspect the installed binary selection before changing the host
+  ansible.builtin.stat:
+    path: /etc/lims-package-selection.json
+    checksum_algorithm: sha256
+  register: lims_package_record
+
+- name: Refuse implicit method changes or a different binary release
+  ansible.builtin.assert:
+    that:
+      - not lims_package_record.stat.exists or lims_install_method != 'source'
+      - not lims_package_record.stat.exists or lims_package_record.stat.checksum == lims_packages_identity | to_json(sort_keys=true) | hash('sha256')
+      - >-
+        lims_install_method == 'source' or lims_package_record.stat.exists
+        or (not lims_preflight_global_config.stat.exists and not uslims_upgrade_preflight_script.stat.exists)
+    fail_msg: An existing deployment requires the original installation selection. Use a separate migration procedure to change it.
+    quiet: true
+
+- name: Retain the pinned guest selection for recovery and repeat runs
+  ansible.builtin.copy:
+    dest: /etc/lims-package-selection.json
+    content: "{{ lims_packages_identity | to_json(sort_keys=true) }}"
+    mode: "0600"
+    force: false
+  when: lims_install_method != 'source'
+
 - name: "Mark a fresh install as unfinished until a run of this play completes"
   ansible.builtin.copy:
     dest: /etc/lims-fresh-install-pending

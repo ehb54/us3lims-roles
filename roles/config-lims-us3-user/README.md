@@ -13,6 +13,11 @@ branch: master
 ```
 By default we'll pull from the master branch for gridctl repository. 
 
+```
+lims_us3_install_sources: true
+```
+Set it to false when `us3/lims/database/sql`, `us3/lims/database/utils` and `us3/lims/bin` are already in place; the role then downloads none of them.
+
 ## Example Playbook 
 ```yaml
 - hosts: servers  

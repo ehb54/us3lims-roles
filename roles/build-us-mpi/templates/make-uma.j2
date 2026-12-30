@@ -11,7 +11,7 @@ UBINDIR={{ us3_cluster_path }}/bin/
 
 QTDIR=/opt/qt-{{ qt_version }}
 QWTDIR=/opt/qt-{{ qt_version }}-qwt-{{ qwt_version }}
-QMAKESPEC=linux-g++-64
+QMAKESPEC={{ 'linux-g++-64' if mpich_arch == 'x86_64' else 'linux-g++' }}
 
 PROG=us_mpi_analysis
 LNAM=libus_utils

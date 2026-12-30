@@ -44,6 +44,13 @@
         path: "{{ release_gate_dest }}/.git"
       register: release_gate_git_dir
 
+    - name: Require every staged checkout for product conversion
+      ansible.builtin.assert:
+        that: release_gate_git_dir.stat.exists
+        fail_msg: A required component is missing. Stage the complete target release before conversion.
+        quiet: true
+      when: lims_operation | default('') in ['conversion-check', 'conversion-apply']
+
     - name: Read the current branch or tag for {{ release_gate_label }}
       ansible.builtin.command:
         argv: [git, -C, "{{ release_gate_dest }}", rev-parse, --abbrev-ref, HEAD]

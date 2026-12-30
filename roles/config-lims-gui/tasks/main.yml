@@ -16,15 +16,18 @@
     name: "@workstation-product-environment"
     state: present
   when: >-
-    install_workstation | default(false) | bool
+    lims_install_method | default('source') == 'source' and
+    (install_workstation | default(false) | bool
     or ('gnome-shell' not in ansible_facts.packages
-        and not install_server_with_gui | default(false) | bool)
+        and not install_server_with_gui | default(false) | bool))
 
 - name: Groupinstall Server with GUI
   ansible.builtin.dnf:
     name: "@graphical-server-environment"
     state: present
-  when: install_server_with_gui | default(false) | bool
+  when:
+    - lims_install_method | default('source') == 'source'
+    - install_server_with_gui | default(false) | bool
 
 - name: Install xorg-x11-apps
   ansible.builtin.dnf:
@@ -33,32 +36,24 @@
       - xorg-x11-apps
     state: present
   # EL10 has no X.Org server and no xorg-x11-apps (Wayland/Xwayland only)
-  when: ansible_facts['distribution_major_version'] | int < 10
+  when:
+    - lims_install_method | default('source') == 'source'
+    - ansible_facts['distribution_major_version'] | int < 10
 
 - name: Install desktop launchers
   ansible.builtin.import_tasks: desktops.yml
 
-- name: Setup gnome default favorites for non-commercial
-  ansible.builtin.copy:
-    src: 00-favorite-apps
+- name: Set GNOME favorites for the installed desktop
+  ansible.builtin.template:
+    src: 00-favorite-apps.j2
     dest: /etc/dconf/db/local.d/00-favorite-apps
     mode: u=rwx,g=rx,o=rx
     owner: root
     group: root
   notify: Refresh GNOME defaults
-  when: not install_commercial | default(false) | bool
-
-- name: Setup gnome default favorites for commercial
-  ansible.builtin.copy:
-    src: 00-favorite-apps-commercial
-    dest: /etc/dconf/db/local.d/00-favorite-apps
-    mode: u=rwx,g=rx,o=rx
-    owner: root
-    group: root
-  notify: Refresh GNOME defaults
-  when: install_commercial | default(false) | bool
 
 - name: Install evolution mail client
+  when: lims_install_method | default('source') == 'source'
   ansible.builtin.dnf:
     name: evolution
     state: present

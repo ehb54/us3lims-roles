@@ -1,6 +1,12 @@
 ---
 # tasks file for install-proxychains4
 
+- name: Install the proxychains-ng package
+  ansible.builtin.package:
+    name: proxychains-ng
+    state: present
+  when: install_proxychains4_native_package | bool
+
 - name: Copy libproxychains4.so to /usr/lib
   ansible.builtin.copy:
     src: libproxychains4.so
@@ -8,6 +14,7 @@
     mode: u=rw,g=r,o=r
     owner: root
     group: root
+  when: not install_proxychains4_native_package | bool
 
 - name: Copy proxychains.conf to /etc
   ansible.builtin.copy:
@@ -24,3 +31,4 @@
     mode: u=rwx,g=rx,o=rx
     owner: root
     group: root
+  when: not install_proxychains4_native_package | bool

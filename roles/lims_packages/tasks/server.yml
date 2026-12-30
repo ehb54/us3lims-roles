@@ -1,0 +1,37 @@
+---
+- name: Validate the selected artifacts
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Identify the offline host-native layout
+  ansible.builtin.set_fact:
+    lims_hostnative: "{{ lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm_repository') | list | length > 0 }}"
+
+- name: Require a complete server distribution and local TLS
+  ansible.builtin.assert:
+    that:
+      - self_signed | default(lims_server_self_signed) == 'yes'
+      - site_release is match('^[A-Za-z0-9][A-Za-z0-9._/-]*$')
+      - >-
+        (lims_hostnative and site_release_version == '4.3.0-dev' and lims_packages_channel in ['nightly', 'development'] and
+         lims_packages_artifacts | items2dict(key_name='name', value_name='kind') ==
+         {'offline': 'rpm_repository', 'analysis': 'runtime_archive', 'desktop': 'runtime_archive', 'hostnative': 'runtime_archive'}
+         and not lims_install_demo | default(true) | bool and lims_export is not defined)
+        or (not lims_hostnative and
+            lims_packages_artifacts | selectattr('kind', 'equalto', 'rpm') | list | length > 0 and
+            lims_packages_artifacts | selectattr('kind', 'equalto', 'runtime_archive') | map(attribute='name') | sort == ['analysis', 'desktop'] and
+            lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle') | map(attribute='name') | sort == lims_packages_components | sort)
+      - lims_packages_platform.version == site_release_version
+      - lims_packages_platform.qt == qt_version
+      - lims_packages_platform.qwt == qwt_version
+    fail_msg: Supply the matching OL10 server package set, self-signed TLS and either seven Git bundles or a host-native pack without tenant import.
+    quiet: true
+  vars:
+    lims_packages_components: [us3_sql, us3lims_dbutils, us3lims_gridctl, us3lims_common, us3lims_webinfo, us3lims_newinst, us3lims_dbinst]
+
+- name: Record only the release identity and pinned component hashes
+  ansible.builtin.set_fact:
+    lims_packages_identity: >-
+      {{ {'ref': site_release, 'version': site_release_version, 'qt': qt_version, 'qwt': qwt_version,
+          'digests': lims_packages_artifacts | items2dict(key_name='name', value_name='sha256'),
+          'commits': lims_packages_artifacts | selectattr('kind', 'equalto', 'git_bundle')
+                     | items2dict(key_name='name', value_name='commit')} }}
