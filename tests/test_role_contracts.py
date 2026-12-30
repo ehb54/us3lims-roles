@@ -1015,7 +1015,7 @@ class RoleContracts(unittest.TestCase):
         self.check_conditions(tasks["Replace the packaged TLS configuration with its global settings only"], off, False)
         self.check_conditions(load(role + "handlers/main.yml")[0], off, False)
         # A supplied certificate uses neither certbot nor the self-signed steps.
-        for name in ("Certbot certificates", "Generate the self-signed private key", "Generate self signed ssl"):
+        for name in ("Certbot certificates", "Create or keep the self-signed certificate"):
             self.check_conditions(tasks[name], {"self_signed": "supplied"}, False)
         notify = tasks["Configure base apache2 config from template"]["notify"]
         render = ("{{ lookup('ansible.builtin.template', '" + str(ROOT / role) + "/templates/' ~ item) }}")

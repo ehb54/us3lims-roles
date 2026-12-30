@@ -16,6 +16,8 @@ ssl_self_base_path: "/etc/httpd/ssl"
 ssl_self_key_path: "{{ ssl_self_base_path }}/self-priv.key"
 ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key"
 ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key"
+# An existing certificate is left alone. true replaces one that does not match the role settings, keeping a backup.
+ssl_self_overwrite: false
 server_admin: "{{ admin_email }}"
 server_name: "{{ hostname }}"
 self_signed: "{{ lims_server_self_signed | default('no') }}"

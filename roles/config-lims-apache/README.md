@@ -50,7 +50,17 @@ ssl_self_base_path: "/etc/httpd/ssl"
 ssl_self_key_path: "{{ ssl_self_base_path }}/self-priv.key" 
 ssl_self_csr_path: "{{ ssl_self_base_path }}/self-csr.key" 
 ssl_self_cert_path: "{{ ssl_self_base_path }}/self-cert.key"
+ssl_self_overwrite: false  # true replaces a certificate that does not match server_name, keeping a backup
 ```
+
+The self-signed steps report fixed codes to search for:
+
+Messages start with the level (`ERROR`, `WARNING` or `INFO`) and a code that does not change.
+
+| Code | Meaning | Play result |
+|---|---|---|
+| `LIMS-SSL-001` | The certificate that was kept does not name `server_name` | `WARNING`, continues |
+| `LIMS-SSL-002` | A certificate step failed; the message names the step | `ERROR`, fails |
 Where the ssl certificates are usually found ( or will be generated for self-signed). 
 
 #### certbot defaults: 

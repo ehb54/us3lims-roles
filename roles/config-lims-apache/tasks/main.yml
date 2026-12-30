@@ -60,30 +60,8 @@
     - lims_install_method | default('source') == 'source'
     - self_signed == 'yes' and ansible_facts['os_family'] == "RedHat"
 
-- name: Generate the self-signed private key
-  community.crypto.openssl_privatekey:
-    path: "{{ ssl_self_key_path }}"
-  when: self_signed == 'yes'
-
-- name: Generate the self-signed csr
-  community.crypto.openssl_csr:
-    path: "{{ ssl_self_csr_path }}"
-    privatekey_path: "{{ ssl_self_key_path }}"
-    common_name: "{{ server_name }}"
-    subject_alt_name:
-      - "DNS:{{ server_name }}"
-    use_common_name_for_san: false
-    extended_key_usage:
-      - serverAuth
-  when: self_signed == 'yes'
-
-- name: Generate self signed ssl
-  community.crypto.x509_certificate:
-    provider: selfsigned
-    path: "{{ ssl_self_cert_path }}"
-    privatekey_path: "{{ ssl_self_key_path }}"
-    csr_path: "{{ ssl_self_csr_path }}"
-  notify: restart apache
+- name: Create or keep the self-signed certificate
+  ansible.builtin.include_tasks: self_signed.yml
   when: self_signed == 'yes'
 
 - name: Configure base apache2 config from template
