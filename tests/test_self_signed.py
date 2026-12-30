@@ -23,6 +23,7 @@ class SelfSigned(unittest.TestCase):
     def apply(self, server_name, overwrite=False, expected=0):
         variables = dict(yaml.safe_load((ROLE / "defaults/main.yml").read_text()), server_name=server_name,
                          ssl_self_overwrite=overwrite,
+                         ansible_python_interpreter="{{ ansible_playbook_python }}",
                          **{"ssl_self_{}_path".format(k): str(v) for k, v in self.paths.items()})
         play = self.folder / "play.yml"
         play.write_text(yaml.safe_dump([dict(
