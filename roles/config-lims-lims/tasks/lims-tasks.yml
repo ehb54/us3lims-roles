@@ -324,6 +324,14 @@
         name: start-lims-services
         tasks_from: idle.yml
 
+    - name: Grant the instance accounts SELECT on mysql.time_zone_name before uslims_upgrade.php
+      ansible.builtin.include_role:
+        name: config-lims-database
+        tasks_from: time-zone-grants.yml
+      when:
+        - not lims_host_busy | default(false) | bool
+        - not lims_pre_430 | default(false) | bool
+
     - name: Converge the host through uslims_upgrade.php (breaker/ssh-control/elog directories, managed config blocks, CSP)
       ansible.builtin.command:
         chdir: "{{ user_home }}/us3/lims/database/utils"

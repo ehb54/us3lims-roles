@@ -17,6 +17,3 @@ time_zone: 'America/Chicago'
 ## production play already does) gets gridctl's mail routed there too,
 ## without having to set the same address twice.
 gridctl_admin_email: "{{ admin_email | default('N/A') }}"
-
-serviceURL: "http://gridfarm005.ucs.indiana.edu:8080/ogce-rest/job"
-serviceURL2: "http://gridfarm005.ucs.indiana.edu:8080/ogce-rest/job"
