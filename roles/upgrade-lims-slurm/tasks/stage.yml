@@ -49,6 +49,7 @@
   loop:
     - name: slurm.conf
       edits:
+        min_bf_window: "{{ [2880, slurm_bf_window | int] | max }}"
         comment: "{{ slurm_conf_defunct if slurm_needs_upgrade | bool else [] }}"
         set: >-
           {{ {'ProctrackType': 'proctrack/cgroup', 'TaskPlugin': slurm_new_taskplugin, 'SelectTypeParameters': slurm_new_select,

@@ -48,6 +48,9 @@
       versions {{ slurm_after_versions | join(', ') }}, expected {{ slurm_expect_ver }}
     quiet: true
 
+- name: check the running backfill settings
+  ansible.builtin.include_tasks: backfill-live.yml
+
 - name: require the memory settings
   ansible.builtin.assert:
     that:

@@ -1,0 +1,34 @@
+---
+# Check the running controller: slurm.conf may have been edited without a
+# restart, or may include another file.
+
+- name: read the running controller's configuration
+  ansible.builtin.command: scontrol show config
+  register: slurm_live_config
+  changed_when: false
+  check_mode: false
+  when: slurm_is_ctl
+
+- name: read its scheduler settings
+  ansible.builtin.command:
+    argv: "{{ slurm_tool + ['live'] }}"
+    stdin: "{{ slurm_live_config.stdout }}"
+  register: slurm_live_backfill
+  changed_when: false
+  check_mode: false
+  when: slurm_is_ctl
+
+- name: require the running controller to backfill far enough ahead
+  ansible.builtin.assert:
+    that:
+      - slurm_live.scheduler_types == ['sched/backfill']
+      - slurm_live.bf_error | length == 0
+      - slurm_live.bf_window | int >= slurm_live_required | int
+    fail_msg: >-
+      the running slurmctld has SchedulerType {{ slurm_live.scheduler_types | join(', ') | default('unknown', true) }},
+      bf_window {{ slurm_live.bf_error or (slurm_live.bf_window or 'not set') }}; it needs sched/backfill and
+      at least {{ slurm_live_required }}. If slurm.conf is right, restart slurmctld and run this again
+    quiet: true
+  vars:
+    slurm_live: "{{ hostvars[slurm_ctl].slurm_live_backfill.stdout | from_json }}"
+    slurm_live_required: "{{ [2880, slurm_bf_window | int] | max }}"

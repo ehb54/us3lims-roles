@@ -9,6 +9,37 @@ clusters (several nodes, other node names, extra settings) keep their setup.
 Run it with `upgrade-slurm-playbook.yml` against every node of one cluster,
 with no jobs queued or running and the LIMS idle.
 
+## Backfill on existing clusters
+
+Before updating common, review every enabled cluster's longest request.
+The old appliance setting of 60000 minutes exceeds the maximum window.
+Choose an appropriate finite limit and check the live scheduler on each
+cluster. Run this play on managed clusters even if the Slurm
+version stays the same. A missing or short `bf_window` triggers the normal
+backup and restart with an empty queue. The minimum is 2880 minutes for
+the 48-hour LIMS default. Set `slurm_bf_window` higher in inventory for
+longer jobs (at most 43200, Slurm's maximum). The upgrade preserves larger
+windows, other scheduler parameters and job submission plugins.
+
+The original single batch partition receives DefaultTime=2880 for jobs that
+omit a limit. Custom partitions keep their policy. Review them separately.
+Explicit unlimited jobs still require a site policy for predictable backfill.
+The play refuses active Include directives to avoid masking settings in
+other files. Consolidate the settings or manage that cluster separately.
+
+Before any change the play refuses a `SchedulerType` other than
+`sched/backfill`, and repeated or malformed `SchedulerParameters` or
+`bf_window` settings. After the switch, and also when there is nothing to
+change, it checks the running controller with `scontrol show config` and fails
+if the scheduler is wrong or the window is too short. If `slurm.conf` is
+already right, restart slurmctld and run the play again.
+
+Run the tests, which use fake Slurm commands and change no Slurm host, with
+`python3 -m unittest discover -s roles/upgrade-lims-slurm/tests`. The role
+tests are skipped if `ansible-playbook` is not installed.
+
+See [remote polling and SSH capacity](../config-lims-slurm/README.md#job-limits-and-remote-polling).
+
 ## Inventory
 
 One group per cluster.  The host running slurmctld has `slurm_controller=true`

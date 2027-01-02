@@ -1,0 +1,10 @@
+---
+# A mistyped value would otherwise fall back to 2880, and one over Slurm's
+# maximum to Slurm's one-day default, without a word.
+- name: require a usable slurm_bf_window
+  ansible.builtin.assert:
+    that:
+      - slurm_bf_window | string is match('^[0-9]+$')
+      - slurm_bf_window | int <= 43200
+    fail_msg: "slurm_bf_window={{ slurm_bf_window }} must be whole minutes, at most 43200 (Slurm's maximum)"
+    quiet: true
