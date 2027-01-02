@@ -79,6 +79,10 @@ def parse_window(value):
 
 def backfill_window(lines, minimum=0):
     """Report the configured window and optionally raise it in place."""
+    # Appending a second SchedulerParameters can silently override the
+    # entire included value. Refuse before staging, including a no-op run.
+    if any(re.match(r"^\s*Include(?:\s|=|$)", line, re.I) for line in lines):
+        raise ValueError("Include in slurm.conf: consolidate the scheduler settings before upgrading")
     uses = [i for i, l in enumerate(lines)
             for _ in re.findall(r"(?:^|\s)SchedulerParameters\s*=", l.partition("#")[0], re.I)]
     if len(uses) > 1:
@@ -105,6 +109,16 @@ def backfill_window(lines, minimum=0):
             value += ("," if value and not value.endswith(",") else "") + "bf_window=%d" % minimum
         lines[uses[0]] = body[:start] + value + body[end:] + marker + comment
     return current
+
+
+def legacy_batch_partition(lines):
+    """Only change the original single-partition appliance template."""
+    partitions = [(i, line.partition("#")[0].strip()) for i, line in enumerate(lines)
+                  if re.match(r"^\s*PartitionName\s*=", line, re.I)]
+    if len(partitions) == 1 and partitions[0][1].split() == [
+            "PartitionName=batch", "Nodes=ALL", "Default=YES", "MaxTime=INFINITE", "State=UP"]:
+        return partitions[0][0]
+    return None
 
 
 def scheduler_types(lines):
@@ -152,6 +166,7 @@ def facts(path, may_differ):
     out = {
         "nodes": nodes,
         "bf_window": window,
+        "needs_batch_default": legacy_batch_partition(lines) is not None,
         "bf_error": window_error,
         "scheduler_types": scheduler_types(lines),
         "node_ranges": [n for n in nodes if "[" in n or "," in n],
@@ -180,6 +195,9 @@ def edit(src, dst, edits_path):
 
     if "min_bf_window" in edits:
         backfill_window(lines, int(edits["min_bf_window"]))
+        batch = legacy_batch_partition(lines)
+        if batch is not None:
+            lines[batch] = lines[batch].replace("MaxTime=INFINITE", "DefaultTime=2880 MaxTime=INFINITE", 1)
 
     after = edits.get("after", {})
     for key, value in edits.get("set", {}).items():

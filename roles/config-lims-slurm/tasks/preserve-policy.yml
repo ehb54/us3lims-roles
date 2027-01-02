@@ -1,0 +1,24 @@
+---
+# The install template replaces the whole file. The upgrade role edits in place.
+- name: refuse to overwrite site scheduling policy
+  ansible.builtin.assert:
+    that:
+      - current | select('match', '(?i)^\s*(Include|JobSubmitPlugins)(\s|=|$)') | list | length == 0
+      - types | length == 0 or types == ['SchedulerType=sched/backfill']
+      - scheduler | length == 0 or scheduler == [expected]
+      - partitions | length == 0 or partitions == [batch] or partitions == [legacy]
+    fail_msg: >-
+      Existing Slurm scheduling policy would be replaced. Use upgrade-slurm-playbook.yml
+      and review local settings before reconfiguring this host.
+    quiet: true
+  vars:
+    current: "{{ (slurm_existing_settings.content | b64decode).splitlines() }}"
+    types: >-
+      {{ current | select('match', '(?i)^\s*SchedulerType\s*=') | list }}
+    scheduler: >-
+      {{ current | select('match', '(?i)^\s*SchedulerParameters\s*=') | list }}
+    partitions: >-
+      {{ current | select('match', '(?i)^\s*PartitionName\s*=') | list }}
+    expected: "SchedulerParameters=bf_window={{ [2880, slurm_bf_window | int] | max }}"
+    batch: "PartitionName=batch Nodes=ALL Default=YES DefaultTime=2880 MaxTime=INFINITE State=UP"
+    legacy: "{{ batch | replace('DefaultTime=2880 ', '') }}"

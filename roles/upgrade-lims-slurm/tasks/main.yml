@@ -12,7 +12,7 @@
 - name: apply Slurm package and configuration changes
   when:
     - slurm_rollback_from | length == 0
-    - slurm_needs_upgrade | bool or slurm_mem_enforce | bool or slurm_needs_window | bool
+    - slurm_needs_upgrade | bool or slurm_mem_enforce | bool or slurm_needs_backfill | bool
   block:
     - name: build slurm_ver
       ansible.builtin.include_tasks: build.yml
@@ -46,7 +46,7 @@
     - slurm_rollback_from | length == 0
     - not slurm_needs_upgrade | bool
     - not slurm_mem_enforce | bool
-    - not slurm_needs_window | bool
+    - not slurm_needs_backfill | bool
   block:
     - name: check that the running controller has the backfill settings too
       ansible.builtin.include_tasks: backfill-live.yml

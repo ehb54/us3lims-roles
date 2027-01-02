@@ -12,7 +12,11 @@ managed clusters check `scontrol show config` for `SchedulerType=sched/backfill`
 and a `SchedulerParameters` value of `bf_window` covering the longest request.
 Check a new job with `scontrol show job JOB_ID`. Existing jobs keep their limits.
 Keep any temporary job submission policy until every submitter sends finite
-limits. This role replaces slurm.conf, including hand-added plugin settings.
+limits. The batch partition defaults to 2880 minutes for jobs that omit
+a time limit. Explicit unlimited requests still bypass this default.
+Use the upgrade play for existing hosts. This install role replaces slurm.conf
+and refuses includes, submit plugins, custom partitions or unexpected scheduler
+parameters that could be lost.
 
 For remote clusters each monitored job can open an SSH connection per poll.
 If sshd logs show MaxStartups drops, have the cluster administrator size
@@ -21,7 +25,7 @@ site used `MaxStartups 50:30:200` with key-only logins. Validate with
 `sshd -t` and check `sshd -T | grep -i maxstartups` before reloading sshd.
 Monitor drops during a busy queue. Current monitors retry unreachable jobs
 on later polls. Sites on release-2026-Q2 can lose track of queued jobs after
-resets and should upgrade the monitor with LIMS (ticket #1486).
+resets and should upgrade the monitor with LIMS.
 
 ## Requirements 
 - geerlingguy.repo-epel 

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import pathlib
@@ -12,6 +13,8 @@ TOOL = ROLE / 'files/slurm_conf_tool.py'
 
 # SchedulerParameters that must be refused, and part of the reason given
 BAD_PARAMS = [
+    ('  iNcLuDe /etc/slurm/local.conf\n', 'Include'),
+    ('SchedulerParameters=bf_window=2880\nInclude=/etc/slurm/other.conf\n', 'Include'),
     ('SchedulerParameters=bf_window=2880\nSchedulerParameters=bf_continue\n', 'more than once'),
     ('SchedulerParameters=bf_window=2880 SchedulerParameters=bf_window=60\n', 'more than once'),
     ('SchedulerParameters=bf_window=2880,bf_window=1440\n', 'more than once'),
@@ -73,6 +76,20 @@ class BackfillTest(unittest.TestCase):
                     facts = self.facts()
                     self.assertGreaterEqual(facts['bf_window'], 2880)
                     self.assertEqual(facts['bf_error'], '')
+
+    def test_legacy_batch_default(self):
+        old = 'PartitionName=batch Nodes=ALL Default=YES MaxTime=INFINITE State=UP # local\n'
+        new = old.replace('MaxTime=', 'DefaultTime=2880 MaxTime=')
+        for conf, expected in [(old, new), (new, new), (new.replace('2880', '500'), new.replace('2880', '500')),
+                               (old + 'PartitionName=other\n', old + 'PartitionName=other\n')]:
+            prefix = '# Include ignored\nSchedulerParameters=bf_window=5760\n'
+            self.conf.write_text(prefix + conf)
+            self.assertEqual(self.facts()['needs_batch_default'], conf == old)
+            for _ in range(2):
+                result = run_tool('edit', self.conf, self.conf, self.edits)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.conf.read_text(), prefix + expected)
+                self.assertFalse(self.facts()['needs_batch_default'])
 
     def test_bad_parameters(self):
         for text, reason in BAD_PARAMS:
@@ -196,6 +213,19 @@ class RoleTest(unittest.TestCase):
                 code, out = self.upgrade(conf, self.live('bf_window=2880'), window)
                 self.assertNotEqual(code, 0, out)
                 self.assertIn(reason, out)
+
+    def test_install_protects_existing_policy(self):
+        for conf, safe in [('JobSubmitPlugins=lua', False), ('Include site.conf', False),
+                           ('SchedulerParameters=bf_window=5760,bf_continue', False),
+                           ('SchedulerType=sched/builtin', False),
+                           ('PartitionName=research DefaultTime=60', False),
+                           ('SchedulerParameters=bf_window=2880\nPartitionName=batch Nodes=ALL Default=YES DefaultTime=2880 MaxTime=INFINITE State=UP', True)]:
+            code, out = self.play([{'ansible.builtin.include_role': {
+                'name': 'config-lims-slurm', 'tasks_from': 'preserve-policy.yml'}}],
+                {'slurm_existing_settings': {'content': base64.b64encode(conf.encode()).decode()}})
+            self.assertEqual(code == 0, safe, out)
+            if not safe:
+                self.assertIn('Existing Slurm scheduling policy would be replaced', out)
 
     def test_fresh_install_window(self):
         for window, good in [(2880, True), ('5760', True), ('4d', False), (43201, False)]:

@@ -2,6 +2,22 @@
 - name: check the backfill window setting
   ansible.builtin.include_tasks: bf-window-check.yml
 
+- name: check for existing scheduler policy before configuring a new host
+  ansible.builtin.stat:
+    path: /etc/slurm/slurm.conf
+  register: slurm_existing_conf
+
+- name: protect site scheduling settings on a repeated install
+  when: slurm_existing_conf.stat.exists
+  block:
+    - name: read the existing scheduler configuration
+      ansible.builtin.slurp:
+        src: /etc/slurm/slurm.conf
+      register: slurm_existing_settings
+
+    - name: check the existing scheduling policy
+      ansible.builtin.include_tasks: preserve-policy.yml
+
 - name: Get rpm package facts
   package_facts:
     manager: auto

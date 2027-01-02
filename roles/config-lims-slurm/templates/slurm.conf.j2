@@ -96,4 +96,4 @@ JobCompType=jobcomp/none
 #
 # COMPUTE NODES
 NodeName=localhost Procs={{ cores }}{{ (' RealMemory=' ~ (slurm_real_memory_mb | int)) if slurm_mem_enforce | bool else '' }} State=UNKNOWN
-PartitionName=batch Nodes=ALL Default=YES MaxTime=INFINITE State=UP
+PartitionName=batch Nodes=ALL Default=YES DefaultTime=2880 MaxTime=INFINITE State=UP

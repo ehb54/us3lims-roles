@@ -11,12 +11,21 @@ with no jobs queued or running and the LIMS idle.
 
 ## Backfill on existing clusters
 
-Run this play on the Slurm cluster when upgrading LIMS, even if the Slurm
+Before updating common, review every enabled cluster's longest request.
+The old appliance setting of 60000 minutes exceeds the maximum window.
+Choose an appropriate finite limit and check the live scheduler on each
+cluster. Run this play on managed clusters even if the Slurm
 version stays the same. A missing or short `bf_window` triggers the normal
 backup and restart with an empty queue. The minimum is 2880 minutes for
 the 48-hour LIMS default. Set `slurm_bf_window` higher in inventory for
 longer jobs (at most 43200, Slurm's maximum). The upgrade preserves larger
 windows, other scheduler parameters and job submission plugins.
+
+The original single batch partition receives DefaultTime=2880 for jobs that
+omit a limit. Custom partitions keep their policy. Review them separately.
+Explicit unlimited jobs still require a site policy for predictable backfill.
+The play refuses active Include directives to avoid masking settings in
+other files. Consolidate the settings or manage that cluster separately.
 
 Before any change the play refuses a `SchedulerType` other than
 `sched/backfill`, and repeated or malformed `SchedulerParameters` or
